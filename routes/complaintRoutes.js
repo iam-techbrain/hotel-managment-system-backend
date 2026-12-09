@@ -1,0 +1,52 @@
+import { Router } from 'express';
+import {
+  listComplaints,
+  createComplaint,
+  updateComplaintStatus,
+} from '../models/complaintModel.js';
+
+const router = Router();
+
+router.get('/', async (_req, res) => {
+  try {
+    const complaints = await listComplaints();
+    res.json(complaints);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/', async (req, res) => {
+  try {
+    const { roomNumber, guestName, description } = req.body;
+    if (!roomNumber || !guestName || !description) {
+      return res.status(400).json({
+        error: 'roomNumber, guestName, and description are required',
+      });
+    }
+    const created = await createComplaint(req.body);
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/status', async (req, res) => {
+  try {
+    const { status, resolutionNote, assignedTo } = req.body;
+    const updated = await updateComplaintStatus(
+      req.params.id,
+      status,
+      resolutionNote,
+      assignedTo
+    );
+    if (!updated) {
+      return res.status(404).json({ error: 'Complaint not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;

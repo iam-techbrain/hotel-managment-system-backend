@@ -1,0 +1,50 @@
+import { Router } from 'express';
+import {
+  listDriverTrips,
+  createDriverTrip,
+  updateDriverTripStatus,
+} from '../models/driverModel.js';
+
+const router = Router();
+
+router.get('/trips', async (_req, res) => {
+  try {
+    const trips = await listDriverTrips();
+    res.json(trips);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/trips', async (req, res) => {
+  try {
+    const { driverId, driverName, roomNumber, guestName, pickupLocation, dropLocation } = req.body;
+    if (!driverId || !driverName || !roomNumber || !guestName || !pickupLocation || !dropLocation) {
+      return res.status(400).json({
+        error: 'driverId, driverName, roomNumber, guestName, pickupLocation, and dropLocation are required',
+      });
+    }
+    const created = await createDriverTrip(req.body);
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/trips/:id/status', async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!status) {
+      return res.status(400).json({ error: 'status is required' });
+    }
+    const updated = await updateDriverTripStatus(req.params.id, status);
+    if (!updated) {
+      return res.status(404).json({ error: 'Trip not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;

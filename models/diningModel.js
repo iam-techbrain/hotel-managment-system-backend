@@ -1,0 +1,141 @@
+import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+
+function mapMenuItem(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    price: row.price,
+    dietType: row.diet_type,
+    available: Boolean(row.available),
+    prepTime: row.prep_time,
+  };
+}
+
+function mapOrder(row) {
+  if (!row) return null;
+  let items = [];
+  try {
+    items = row.items ? JSON.parse(row.items) : [];
+  } catch {
+    items = [];
+  }
+  return {
+    id: row.id,
+    orderFor: row.order_for,
+    roomNumber: row.room_number,
+    guestName: row.guest_name,
+    items,
+    totalAmount: row.total_amount,
+    paymentStatus: row.payment_status,
+    status: row.status,
+    orderTime: row.order_time,
+    notes: row.notes,
+  };
+}
+
+export async function listMenuItems() {
+  const db = await getDb();
+  const rows = queryAll(db, 'SELECT * FROM menu_items ORDER BY category ASC, name ASC');
+  return rows.map(mapMenuItem);
+}
+
+export async function createMenuItem(data) {
+  const db = await getDb();
+  const id = data.id || `MENU-${Math.floor(110 + Math.random() * 880)}`;
+  runQuery(
+    db,
+    `INSERT INTO menu_items (id, name, category, price, diet_type, available, prep_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      data.name,
+      data.category || 'Main Course',
+      Number(data.price) || 0,
+      data.dietType || 'Veg',
+      data.available === false ? 0 : 1,
+      data.prepTime || '15 min',
+    ]
+  );
+  return mapMenuItem(queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]));
+}
+
+export async function toggleMenuItemAvailability(id) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  const nextAvailable = existing.available ? 0 : 1;
+  runQuery(db, 'UPDATE menu_items SET available = ? WHERE id = ?', [
+    nextAvailable,
+    id,
+  ]);
+  return mapMenuItem(queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]));
+}
+
+export async function listRestaurantOrders() {
+  const db = await getDb();
+  const rows = queryAll(
+    db,
+    'SELECT * FROM restaurant_orders ORDER BY rowid DESC'
+  );
+  return rows.map(mapOrder);
+}
+
+export async function createRestaurantOrder(data) {
+  const db = await getDb();
+  const id = data.id || `ORD-${Math.floor(510 + Math.random() * 480)}`;
+  const items = Array.isArray(data.items) ? data.items : [];
+  const totalAmount =
+    Number(data.totalAmount) ||
+    items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.qty || 1), 0);
+
+  runQuery(
+    db,
+    `INSERT INTO restaurant_orders (
+      id, order_for, room_number, guest_name, items,
+      total_amount, payment_status, status, order_time, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      data.orderFor,
+      data.roomNumber || '',
+      data.guestName,
+      JSON.stringify(items),
+      totalAmount,
+      data.paymentStatus || (data.roomNumber ? 'Room Bill' : 'Pending'),
+      data.status || 'Pending',
+      data.orderTime ||
+        new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      data.notes || '',
+    ]
+  );
+  return mapOrder(
+    queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id])
+  );
+}
+
+export async function updateRestaurantOrderStatus(id, status, paymentStatus) {
+  const db = await getDb();
+  const existing = queryOne(
+    db,
+    'SELECT * FROM restaurant_orders WHERE id = ?',
+    [id]
+  );
+  if (!existing) return null;
+
+  const nextStatus = status || existing.status;
+  const nextPayment = paymentStatus || existing.payment_status;
+  runQuery(
+    db,
+    'UPDATE restaurant_orders SET status = ?, payment_status = ? WHERE id = ?',
+    [nextStatus, nextPayment, id]
+  );
+  return mapOrder(
+    queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id])
+  );
+}

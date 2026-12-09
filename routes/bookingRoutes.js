@@ -1,0 +1,147 @@
+import { Router } from 'express';
+import {
+  listBookings,
+  getBookingById,
+  createBooking,
+  updateBookingFields,
+} from '../models/bookingModel.js';
+import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
+
+const router = Router();
+
+router.get('/', async (_req, res) => {
+  try {
+    const bookings = await listBookings();
+    res.json(bookings);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/', async (req, res) => {
+  try {
+    const payload = req.body;
+    const isHall =
+      payload.bookingKind === 'hall' ||
+      payload.roomNumber === '101' ||
+      payload.roomType === 'Hall';
+    const roomNum = isHall ? payload.roomNumber || '101' : payload.roomNumber;
+
+    if (!payload.guestName || !payload.phone || !roomNum) {
+      return res.status(400).json({
+        error: 'guestName, phone, and roomNumber are required',
+      });
+    }
+
+    const booking = await createBooking({
+      ...payload,
+      roomNumber: roomNum,
+      roomType: isHall ? 'Hall' : payload.roomType,
+      bookingKind: isHall ? 'hall' : 'room',
+      channel: payload.channel || 'DIRECT',
+      status: payload.status || (isHall ? 'Confirmed' : 'Checked-In'),
+    });
+
+    if (isHall) {
+      const todayIso = '2026-12-04';
+      const hallRoomStatus =
+        payload.checkIn === todayIso ? 'Occupied' : 'Reserved';
+      await updateRoomStatus(
+        roomNum,
+        hallRoomStatus,
+        `${payload.eventName || payload.eventType || 'Hall Event'} (${payload.timeSlot || 'Scheduled'})`
+      );
+    } else {
+      await updateRoomStatus(
+        roomNum,
+        'Occupied',
+        `Occupied by ${payload.guestName}`
+      );
+    }
+
+    res.status(201).json(booking);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/check-in', async (req, res) => {
+  try {
+    const existing = await getBookingById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const updated = await updateBookingFields(req.params.id, {
+      status: 'Checked-In',
+    });
+    await updateRoomStatus(
+      existing.roomNumber,
+      'Occupied',
+      `Checked in: ${existing.guestName}`
+    );
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/check-out', async (req, res) => {
+  try {
+    const existing = await getBookingById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const updated = await updateBookingFields(req.params.id, {
+      status: 'Checked-Out',
+      paymentStatus: 'Paid',
+    });
+    await updateRoomStatus(
+      existing.roomNumber,
+      'Cleaning/Maintenance',
+      'Checkout complete — housekeeping queued'
+    );
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/cancel', async (req, res) => {
+  try {
+    const existing = await getBookingById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const updated = await updateBookingFields(req.params.id, {
+      status: 'Cancelled',
+    });
+    const room = await getRoomByNumber(existing.roomNumber);
+    if (room && (room.status === 'Reserved' || existing.bookingKind === 'hall')) {
+      await updateRoomStatus(
+        existing.roomNumber,
+        'Available',
+        'Released from cancelled reservation'
+      );
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/pay', async (req, res) => {
+  try {
+    const existing = await getBookingById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const updated = await updateBookingFields(req.params.id, {
+      paymentStatus: 'Paid',
+    });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;

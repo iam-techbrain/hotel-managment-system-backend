@@ -1,0 +1,391 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Hotel Delta Dream PMS & Operations API",
+    "version": "1.1.0",
+    "description": "Secured Express + SQLite REST API for Rooms, Bookings, Banquet Hall, Staff & Monthly Attendance, Driver Dispatch, Cafeteria Dining, Complaints, and Guest Feedback."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000",
+      "description": "Local Express Backend (Port 5000)"
+    },
+    {
+      "url": "http://localhost:6001",
+      "description": "Vite Frontend Proxy (Port 6001 -> 5000)"
+    },
+    {
+      "url": "http://localhost:5001",
+      "description": "Docker Single-Container Port (5001 -> 5000)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "API Key header (default dev key: delta-dream-api-2026)"
+      },
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "HMAC",
+        "description": "Signed token returned from POST /api/auth/login"
+      }
+    }
+  },
+  "security": [
+    { "ApiKeyAuth": [] },
+    { "BearerAuth": [] }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check endpoint (Public)",
+        "security": [],
+        "responses": {
+          "200": { "description": "Server healthy" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Sign in front desk staff user & receive signed Bearer token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "John Carter" },
+                  "role": { "type": "string", "example": "Front Desk Manager" },
+                  "shift": { "type": "string", "example": "Morning A" },
+                  "staffId": { "type": "string", "example": "FD-MANAGER" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Authenticated user & signed token" }
+        }
+      }
+    },
+    "/api/rooms": {
+      "get": {
+        "tags": ["Rooms"],
+        "summary": "List all guest rooms & banquet halls",
+        "responses": { "200": { "description": "Array of rooms" } }
+      },
+      "post": {
+        "tags": ["Rooms"],
+        "summary": "Add a new room or Banquet Hall (on any existing or new floor)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["number", "floor", "type"],
+                "properties": {
+                  "number": { "type": "string", "example": "601" },
+                  "floor": { "type": "string", "example": "6th Floor" },
+                  "type": { "type": "string", "example": "Hall" },
+                  "pricePerNight": { "type": "integer", "example": 45000 },
+                  "status": { "type": "string", "example": "Available" },
+                  "housekeepingNote": { "type": "string", "example": "Rooftop Banquet Hall" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Created room" } }
+      }
+    },
+    "/api/rooms/{number}": {
+      "get": {
+        "tags": ["Rooms"],
+        "summary": "Get room details by room number",
+        "parameters": [
+          { "name": "number", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Room object" },
+          "404": { "description": "Room not found" }
+        }
+      }
+    },
+    "/api/rooms/{number}/status": {
+      "patch": {
+        "tags": ["Rooms"],
+        "summary": "Update room status and housekeeping note",
+        "parameters": [
+          { "name": "number", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": { "type": "string", "example": "Available" },
+                  "housekeepingNote": { "type": "string", "example": "Inspected & ready" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Updated room" } }
+      }
+    },
+    "/api/bookings": {
+      "get": {
+        "tags": ["Bookings"],
+        "summary": "List all room & hall (Room 101) bookings across OTA and direct channels",
+        "responses": { "200": { "description": "Array of bookings" } }
+      },
+      "post": {
+        "tags": ["Bookings"],
+        "summary": "Create room booking (1-4 guests) or 1st Floor Hall booking (Room 101, 2 hosts)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Created booking" } }
+      }
+    },
+    "/api/bookings/{id}/check-in": {
+      "patch": {
+        "tags": ["Bookings"],
+        "summary": "Check in guest and mark room Occupied",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Checked-in booking" } }
+      }
+    },
+    "/api/bookings/{id}/check-out": {
+      "patch": {
+        "tags": ["Bookings"],
+        "summary": "Check out guest and mark room Cleaning/Maintenance",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Checked-out booking" } }
+      }
+    },
+    "/api/bookings/{id}/cancel": {
+      "patch": {
+        "tags": ["Bookings"],
+        "summary": "Cancel booking and release Reserved room or Hall 101",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Cancelled booking" } }
+      }
+    },
+    "/api/bookings/{id}/pay": {
+      "patch": {
+        "tags": ["Bookings"],
+        "summary": "Mark booking payment as Paid",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated booking" } }
+      }
+    },
+    "/api/staff": {
+      "get": {
+        "tags": ["Staff & Attendance"],
+        "summary": "List hotel staff directory (including Driver role)",
+        "responses": { "200": { "description": "Array of staff members" } }
+      },
+      "post": {
+        "tags": ["Staff & Attendance"],
+        "summary": "Add new staff member (with Driver role option)",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created staff member" } }
+      }
+    },
+    "/api/staff/attendance": {
+      "get": {
+        "tags": ["Staff & Attendance"],
+        "summary": "List monthly staff attendance (Present, Half-Day, Absent, On Leave counts + daily JSON)",
+        "parameters": [
+          { "name": "month", "in": "query", "required": false, "schema": { "type": "string", "example": "2026-12" } }
+        ],
+        "responses": { "200": { "description": "Array of monthly attendance records" } }
+      }
+    },
+    "/api/staff/{id}/attendance": {
+      "patch": {
+        "tags": ["Staff & Attendance"],
+        "summary": "Mark staff attendance for a date and recalculate monthly count columns",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["attendanceStatus"],
+                "properties": {
+                  "attendanceStatus": { "type": "string", "example": "Present" },
+                  "date": { "type": "string", "example": "2026-12-04" },
+                  "checkInTime": { "type": "string", "example": "06:15 AM" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Updated staff & monthly record" } }
+      }
+    },
+    "/api/drivers/trips": {
+      "get": {
+        "tags": ["Drivers"],
+        "summary": "List driver pickup and drop trips",
+        "responses": { "200": { "description": "Array of driver trips" } }
+      },
+      "post": {
+        "tags": ["Drivers"],
+        "summary": "Dispatch a driver for a room guest",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created trip" } }
+      }
+    },
+    "/api/drivers/trips/{id}/status": {
+      "patch": {
+        "tags": ["Drivers"],
+        "summary": "Update driver trip status",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated trip" } }
+      }
+    },
+    "/api/dining/menu": {
+      "get": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "List cafeteria and restaurant menu items",
+        "responses": { "200": { "description": "Array of menu items" } }
+      },
+      "post": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "Add new menu item",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created menu item" } }
+      }
+    },
+    "/api/dining/menu/{id}/toggle": {
+      "patch": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "Toggle menu item availability",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated menu item" } }
+      }
+    },
+    "/api/dining/orders": {
+      "get": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "List restaurant and room-service orders",
+        "responses": { "200": { "description": "Array of orders" } }
+      },
+      "post": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "Create new dining or room-service order",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created order" } }
+      }
+    },
+    "/api/dining/orders/{id}/status": {
+      "patch": {
+        "tags": ["Cafeteria & Dining"],
+        "summary": "Update dining order status or payment status",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated order" } }
+      }
+    },
+    "/api/complaints": {
+      "get": {
+        "tags": ["Complaints"],
+        "summary": "List guest and maintenance complaints",
+        "responses": { "200": { "description": "Array of complaints" } }
+      },
+      "post": {
+        "tags": ["Complaints"],
+        "summary": "Log a new complaint or issue",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created complaint" } }
+      }
+    },
+    "/api/complaints/{id}/status": {
+      "patch": {
+        "tags": ["Complaints"],
+        "summary": "Update complaint status, assignee, and resolution note",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated complaint" } }
+      }
+    },
+    "/api/feedback": {
+      "get": {
+        "tags": ["Feedback"],
+        "summary": "List guest feedback and ratings",
+        "responses": { "200": { "description": "Array of feedbacks" } }
+      },
+      "post": {
+        "tags": ["Feedback"],
+        "summary": "Submit new guest feedback",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created feedback" } }
+      }
+    },
+    "/api/feedback/{id}/status": {
+      "patch": {
+        "tags": ["Feedback"],
+        "summary": "Update guest feedback review status",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Updated feedback" } }
+      }
+    }
+  }
+}

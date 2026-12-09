@@ -1,0 +1,64 @@
+import { Router } from 'express';
+import {
+  listStaff,
+  listMonthlyAttendance,
+  createStaffMember,
+  updateStaffAttendance,
+} from '../models/staffModel.js';
+
+const router = Router();
+
+router.get('/', async (_req, res) => {
+  try {
+    const staff = await listStaff();
+    res.json(staff);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/attendance', async (req, res) => {
+  try {
+    const month = typeof req.query.month === 'string' ? req.query.month : '';
+    const records = await listMonthlyAttendance(month);
+    res.json(records);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/', async (req, res) => {
+  try {
+    const { name, phone, role } = req.body;
+    if (!name || !phone || !role) {
+      return res.status(400).json({ error: 'name, phone, and role are required' });
+    }
+    const created = await createStaffMember(req.body);
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/attendance', async (req, res) => {
+  try {
+    const { attendanceStatus, checkInTime, date } = req.body;
+    if (!attendanceStatus) {
+      return res.status(400).json({ error: 'attendanceStatus is required' });
+    }
+    const updated = await updateStaffAttendance(
+      req.params.id,
+      attendanceStatus,
+      checkInTime,
+      date
+    );
+    if (!updated) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;
