@@ -4,7 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
-import { ensureSeeded } from './seed.js';
+import { getDb } from './database.js';
 import {
   createHelmetMiddleware,
   createCorsMiddleware,
@@ -88,7 +88,7 @@ app.use((err, _req, res, _next) => {
 });
 
 async function startServer() {
-  await ensureSeeded(false);
+  await getDb();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Hotel Delta Dream server running on http://localhost:${PORT}`);
     console.log(`Swagger API Docs available at http://localhost:${PORT}/api/docs`);
