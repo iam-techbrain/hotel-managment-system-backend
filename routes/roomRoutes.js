@@ -4,6 +4,7 @@ import {
   getRoomByNumber,
   createRoom,
   updateRoomStatus,
+  updateRoom,
 } from '../models/roomModel.js';
 
 const router = Router();
@@ -62,6 +63,18 @@ router.patch('/:number/status', async (req, res) => {
       status,
       housekeepingNote
     );
+    if (!updated) {
+      return res.status(404).json({ error: 'Room not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:number', async (req, res) => {
+  try {
+    const updated = await updateRoom(req.params.number, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Room not found' });
     }

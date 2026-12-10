@@ -233,3 +233,29 @@ export async function updateStaffAttendance(
     monthlyRecord,
   };
 }
+
+export async function updateStaff(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE staff
+     SET name = ?, phone = ?, role = ?, shift = ?, vehicle_assigned = ?, notes = ?
+     WHERE id = ?`,
+    [
+      patch.name !== undefined ? patch.name : existing.name,
+      patch.phone !== undefined ? patch.phone : existing.phone,
+      patch.role !== undefined ? patch.role : existing.role,
+      patch.shift !== undefined ? patch.shift : existing.shift,
+      patch.vehicleAssigned !== undefined
+        ? patch.vehicleAssigned
+        : existing.vehicle_assigned,
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      id,
+    ]
+  );
+
+  return mapStaff(queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id]));
+}

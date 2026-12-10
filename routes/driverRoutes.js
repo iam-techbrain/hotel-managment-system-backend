@@ -3,6 +3,7 @@ import {
   listDriverTrips,
   createDriverTrip,
   updateDriverTripStatus,
+  updateDriverTrip,
 } from '../models/driverModel.js';
 
 const router = Router();
@@ -38,6 +39,18 @@ router.patch('/trips/:id/status', async (req, res) => {
       return res.status(400).json({ error: 'status is required' });
     }
     const updated = await updateDriverTripStatus(req.params.id, status);
+    if (!updated) {
+      return res.status(404).json({ error: 'Trip not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/trips/:id', async (req, res) => {
+  try {
+    const updated = await updateDriverTrip(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Trip not found' });
     }

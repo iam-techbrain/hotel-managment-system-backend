@@ -60,3 +60,39 @@ export async function updateFeedbackStatus(id, status) {
   runQuery(db, 'UPDATE feedbacks SET status = ? WHERE id = ?', [status, id]);
   return mapFeedback(queryOne(db, 'SELECT * FROM feedbacks WHERE id = ?', [id]));
 }
+
+export async function updateFeedback(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM feedbacks WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE feedbacks
+     SET guest_name = ?, room_number = ?, rating = ?, cleanliness_rating = ?,
+         staff_rating = ?, dining_rating = ?, highlight_tag = ?, comment = ?, status = ?
+     WHERE id = ?`,
+    [
+      patch.guestName !== undefined ? patch.guestName : existing.guest_name,
+      patch.roomNumber !== undefined ? patch.roomNumber : existing.room_number,
+      patch.rating !== undefined ? Number(patch.rating) || 5 : existing.rating,
+      patch.cleanlinessRating !== undefined
+        ? Number(patch.cleanlinessRating) || 5
+        : existing.cleanliness_rating,
+      patch.staffRating !== undefined
+        ? Number(patch.staffRating) || 5
+        : existing.staff_rating,
+      patch.diningRating !== undefined
+        ? Number(patch.diningRating) || 5
+        : existing.dining_rating,
+      patch.highlightTag !== undefined
+        ? patch.highlightTag
+        : existing.highlight_tag,
+      patch.comment !== undefined ? patch.comment : existing.comment,
+      patch.status !== undefined ? patch.status : existing.status,
+      id,
+    ]
+  );
+
+  return mapFeedback(queryOne(db, 'SELECT * FROM feedbacks WHERE id = ?', [id]));
+}

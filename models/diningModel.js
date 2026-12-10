@@ -139,3 +139,55 @@ export async function updateRestaurantOrderStatus(id, status, paymentStatus) {
     queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id])
   );
 }
+
+export async function updateMenuItem(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE menu_items
+     SET name = ?, category = ?, price = ?, diet_type = ?, prep_time = ?, available = ?
+     WHERE id = ?`,
+    [
+      patch.name !== undefined ? patch.name : existing.name,
+      patch.category !== undefined ? patch.category : existing.category,
+      patch.price !== undefined ? Number(patch.price) || 0 : existing.price,
+      patch.dietType !== undefined ? patch.dietType : existing.diet_type,
+      patch.prepTime !== undefined ? patch.prepTime : existing.prep_time,
+      patch.available !== undefined ? (patch.available ? 1 : 0) : existing.available,
+      id,
+    ]
+  );
+  return mapMenuItem(queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]));
+}
+
+export async function updateRestaurantOrder(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE restaurant_orders
+     SET order_for = ?, room_number = ?, guest_name = ?, total_amount = ?,
+         payment_status = ?, status = ?, notes = ?
+     WHERE id = ?`,
+    [
+      patch.orderFor !== undefined ? patch.orderFor : existing.order_for,
+      patch.roomNumber !== undefined ? patch.roomNumber : existing.room_number,
+      patch.guestName !== undefined ? patch.guestName : existing.guest_name,
+      patch.totalAmount !== undefined
+        ? Number(patch.totalAmount) || 0
+        : existing.total_amount,
+      patch.paymentStatus !== undefined
+        ? patch.paymentStatus
+        : existing.payment_status,
+      patch.status !== undefined ? patch.status : existing.status,
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      id,
+    ]
+  );
+  return mapOrder(queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id]));
+}

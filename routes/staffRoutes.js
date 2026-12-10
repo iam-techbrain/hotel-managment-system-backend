@@ -4,6 +4,7 @@ import {
   listMonthlyAttendance,
   createStaffMember,
   updateStaffAttendance,
+  updateStaff,
 } from '../models/staffModel.js';
 
 const router = Router();
@@ -52,6 +53,18 @@ router.patch('/:id/attendance', async (req, res) => {
       checkInTime,
       date
     );
+    if (!updated) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id', async (req, res) => {
+  try {
+    const updated = await updateStaff(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Staff member not found' });
     }

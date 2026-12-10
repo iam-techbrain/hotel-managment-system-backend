@@ -163,6 +163,19 @@ export async function getDb() {
       submitted_date TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'New'
     );
+
+    CREATE TABLE IF NOT EXISTS channels (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      commission_rate REAL NOT NULL DEFAULT 0,
+      color TEXT NOT NULL DEFAULT '#4f46e5',
+      api_base_url TEXT DEFAULT '',
+      api_key TEXT DEFAULT '',
+      webhook_url TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      is_custom INTEGER NOT NULL DEFAULT 1
+    );
   `);
 
   const alterStatements = [

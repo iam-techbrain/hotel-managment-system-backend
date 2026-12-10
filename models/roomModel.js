@@ -70,3 +70,30 @@ export async function updateRoomStatus(number, status, housekeepingNote) {
 
   return getRoomByNumber(number);
 }
+
+export async function updateRoom(number, patch) {
+  const db = await getDb();
+  const existing = await getRoomByNumber(number);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE rooms
+     SET floor = ?, type = ?, price_per_night = ?, status = ?, housekeeping_note = ?
+     WHERE number = ?`,
+    [
+      patch.floor !== undefined ? String(patch.floor).trim() : existing.floor,
+      patch.type !== undefined ? String(patch.type).trim() : existing.type,
+      patch.pricePerNight !== undefined
+        ? Number(patch.pricePerNight) || existing.pricePerNight
+        : existing.pricePerNight,
+      patch.status !== undefined ? patch.status : existing.status,
+      patch.housekeepingNote !== undefined
+        ? String(patch.housekeepingNote).trim()
+        : existing.housekeepingNote,
+      number,
+    ]
+  );
+
+  return getRoomByNumber(number);
+}

@@ -3,6 +3,7 @@ import {
   listFeedbacks,
   createFeedback,
   updateFeedbackStatus,
+  updateFeedback,
 } from '../models/feedbackModel.js';
 
 const router = Router();
@@ -38,6 +39,18 @@ router.patch('/:id/status', async (req, res) => {
       return res.status(400).json({ error: 'status is required' });
     }
     const updated = await updateFeedbackStatus(req.params.id, status);
+    if (!updated) {
+      return res.status(404).json({ error: 'Feedback not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id', async (req, res) => {
+  try {
+    const updated = await updateFeedback(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Feedback not found' });
     }

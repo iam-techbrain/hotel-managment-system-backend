@@ -3,9 +3,11 @@ import {
   listMenuItems,
   createMenuItem,
   toggleMenuItemAvailability,
+  updateMenuItem,
   listRestaurantOrders,
   createRestaurantOrder,
   updateRestaurantOrderStatus,
+  updateRestaurantOrder,
 } from '../models/diningModel.js';
 
 const router = Router();
@@ -35,6 +37,18 @@ router.post('/menu', async (req, res) => {
 router.patch('/menu/:id/toggle', async (req, res) => {
   try {
     const updated = await toggleMenuItemAvailability(req.params.id);
+    if (!updated) {
+      return res.status(404).json({ error: 'Menu item not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/menu/:id', async (req, res) => {
+  try {
+    const updated = await updateMenuItem(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Menu item not found' });
     }
@@ -76,6 +90,18 @@ router.patch('/orders/:id/status', async (req, res) => {
       status,
       paymentStatus
     );
+    if (!updated) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/orders/:id', async (req, res) => {
+  try {
+    const updated = await updateRestaurantOrder(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Order not found' });
     }

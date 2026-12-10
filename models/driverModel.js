@@ -68,3 +68,38 @@ export async function updateDriverTripStatus(id, status) {
   runQuery(db, 'UPDATE driver_trips SET status = ? WHERE id = ?', [status, id]);
   return mapTrip(queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]));
 }
+
+export async function updateDriverTrip(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE driver_trips
+     SET driver_id = ?, driver_name = ?, vehicle_info = ?, room_number = ?,
+         guest_name = ?, guest_phone = ?, trip_type = ?,
+         pickup_location = ?, drop_location = ?, status = ?, notes = ?
+     WHERE id = ?`,
+    [
+      patch.driverId !== undefined ? patch.driverId : existing.driver_id,
+      patch.driverName !== undefined ? patch.driverName : existing.driver_name,
+      patch.vehicleInfo !== undefined ? patch.vehicleInfo : existing.vehicle_info,
+      patch.roomNumber !== undefined ? patch.roomNumber : existing.room_number,
+      patch.guestName !== undefined ? patch.guestName : existing.guest_name,
+      patch.guestPhone !== undefined ? patch.guestPhone : existing.guest_phone,
+      patch.tripType !== undefined ? patch.tripType : existing.trip_type,
+      patch.pickupLocation !== undefined
+        ? patch.pickupLocation
+        : existing.pickup_location,
+      patch.dropLocation !== undefined
+        ? patch.dropLocation
+        : existing.drop_location,
+      patch.status !== undefined ? patch.status : existing.status,
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      id,
+    ]
+  );
+
+  return mapTrip(queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]));
+}

@@ -3,6 +3,7 @@ import {
   listComplaints,
   createComplaint,
   updateComplaintStatus,
+  updateComplaint,
 } from '../models/complaintModel.js';
 
 const router = Router();
@@ -40,6 +41,18 @@ router.patch('/:id/status', async (req, res) => {
       resolutionNote,
       assignedTo
     );
+    if (!updated) {
+      return res.status(404).json({ error: 'Complaint not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id', async (req, res) => {
+  try {
+    const updated = await updateComplaint(req.params.id, req.body || {});
     if (!updated) {
       return res.status(404).json({ error: 'Complaint not found' });
     }

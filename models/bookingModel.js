@@ -119,3 +119,52 @@ export async function updateBookingFields(id, fields) {
 
   return getBookingById(id);
 }
+
+export async function updateBooking(id, patch) {
+  const db = await getDb();
+  const existing = await getBookingById(id);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE bookings
+     SET guest_name = ?, phone = ?, source_label = ?, channel = ?,
+         room_number = ?, room_type = ?, check_in = ?, check_out = ?,
+         nights = ?, guests_count = ?, base_amount = ?, concession = ?,
+         amount = ?, payment_status = ?, status = ?,
+         event_name = ?, event_type = ?, time_slot = ?, notes = ?
+     WHERE id = ?`,
+    [
+      patch.guestName !== undefined ? patch.guestName : existing.guestName,
+      patch.phone !== undefined ? patch.phone : existing.phone,
+      patch.sourceLabel !== undefined ? patch.sourceLabel : existing.sourceLabel,
+      patch.channel !== undefined ? patch.channel : existing.channel,
+      patch.roomNumber !== undefined ? patch.roomNumber : existing.roomNumber,
+      patch.roomType !== undefined ? patch.roomType : existing.roomType,
+      patch.checkIn !== undefined ? patch.checkIn : existing.checkIn,
+      patch.checkOut !== undefined ? patch.checkOut : existing.checkOut,
+      patch.nights !== undefined ? Number(patch.nights) || 1 : existing.nights,
+      patch.guestsCount !== undefined
+        ? Number(patch.guestsCount) || 1
+        : existing.guestsCount,
+      patch.baseAmount !== undefined
+        ? Number(patch.baseAmount) || 0
+        : existing.baseAmount,
+      patch.concession !== undefined
+        ? Number(patch.concession) || 0
+        : existing.concession,
+      patch.amount !== undefined ? Number(patch.amount) || 0 : existing.amount,
+      patch.paymentStatus !== undefined
+        ? patch.paymentStatus
+        : existing.paymentStatus,
+      patch.status !== undefined ? patch.status : existing.status,
+      patch.eventName !== undefined ? patch.eventName : existing.eventName,
+      patch.eventType !== undefined ? patch.eventType : existing.eventType,
+      patch.timeSlot !== undefined ? patch.timeSlot : existing.timeSlot,
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      id,
+    ]
+  );
+
+  return getBookingById(id);
+}

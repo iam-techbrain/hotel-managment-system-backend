@@ -73,3 +73,32 @@ export async function updateComplaintStatus(id, status, resolutionNote, assigned
   );
   return mapComplaint(queryOne(db, 'SELECT * FROM complaints WHERE id = ?', [id]));
 }
+
+export async function updateComplaint(id, patch) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM complaints WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  runQuery(
+    db,
+    `UPDATE complaints
+     SET room_number = ?, guest_name = ?, category = ?, priority = ?,
+         description = ?, assigned_to = ?, status = ?, resolution_note = ?
+     WHERE id = ?`,
+    [
+      patch.roomNumber !== undefined ? patch.roomNumber : existing.room_number,
+      patch.guestName !== undefined ? patch.guestName : existing.guest_name,
+      patch.category !== undefined ? patch.category : existing.category,
+      patch.priority !== undefined ? patch.priority : existing.priority,
+      patch.description !== undefined ? patch.description : existing.description,
+      patch.assignedTo !== undefined ? patch.assignedTo : existing.assigned_to,
+      patch.status !== undefined ? patch.status : existing.status,
+      patch.resolutionNote !== undefined
+        ? patch.resolutionNote
+        : existing.resolution_note,
+      id,
+    ]
+  );
+
+  return mapComplaint(queryOne(db, 'SELECT * FROM complaints WHERE id = ?', [id]));
+}

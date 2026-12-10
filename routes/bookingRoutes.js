@@ -4,6 +4,7 @@ import {
   getBookingById,
   createBooking,
   updateBookingFields,
+  updateBooking,
 } from '../models/bookingModel.js';
 import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
 
@@ -138,6 +139,18 @@ router.patch('/:id/pay', async (req, res) => {
     const updated = await updateBookingFields(req.params.id, {
       paymentStatus: 'Paid',
     });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/:id', async (req, res) => {
+  try {
+    const updated = await updateBooking(req.params.id, req.body || {});
+    if (!updated) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
