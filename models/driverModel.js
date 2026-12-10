@@ -52,7 +52,7 @@ export async function createDriverTrip(data) {
           hour: '2-digit',
           minute: '2-digit',
         }),
-      data.tripDate || '2026-12-04',
+      data.tripDate || new Date().toISOString().slice(0, 10),
       data.status || 'En Route',
       data.notes || '',
     ]
@@ -79,7 +79,8 @@ export async function updateDriverTrip(id, patch) {
     `UPDATE driver_trips
      SET driver_id = ?, driver_name = ?, vehicle_info = ?, room_number = ?,
          guest_name = ?, guest_phone = ?, trip_type = ?,
-         pickup_location = ?, drop_location = ?, status = ?, notes = ?
+         pickup_location = ?, drop_location = ?, dispatch_time = ?,
+         trip_date = ?, status = ?, notes = ?
      WHERE id = ?`,
     [
       patch.driverId !== undefined ? patch.driverId : existing.driver_id,
@@ -95,6 +96,10 @@ export async function updateDriverTrip(id, patch) {
       patch.dropLocation !== undefined
         ? patch.dropLocation
         : existing.drop_location,
+      patch.dispatchTime !== undefined
+        ? patch.dispatchTime
+        : existing.dispatch_time,
+      patch.tripDate !== undefined ? patch.tripDate : existing.trip_date,
       patch.status !== undefined ? patch.status : existing.status,
       patch.notes !== undefined ? patch.notes : existing.notes,
       id,
