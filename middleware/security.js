@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
+import { getRedisClient } from '../lib/redis.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost:6001',
@@ -71,11 +73,22 @@ function getClientIp(req) {
   return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
+function buildRateLimitStore(prefix) {
+  const client = getRedisClient();
+  if (!client) return undefined;
+  return new RedisStore({
+    prefix,
+    sendCommand: (...args) => client.call(...args),
+  });
+}
+
 export function createApiRateLimiter() {
   return rateLimit({
     windowMs: 60 * 1000,
     max: Number(process.env.RATE_LIMIT_MAX) || 1000,
     keyGenerator: getClientIp,
+    store: buildRateLimitStore('rl:api:'),
+    passOnStoreError: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -89,6 +102,8 @@ export function createLoginRateLimiter() {
     windowMs: 60 * 1000,
     max: Number(process.env.LOGIN_RATE_LIMIT_MAX) || 20,
     keyGenerator: getClientIp,
+    store: buildRateLimitStore('rl:login:'),
+    passOnStoreError: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

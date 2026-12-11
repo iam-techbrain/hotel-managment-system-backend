@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { getDb } from './database.js';
+import { getRedisClient, isRedisReady } from './lib/redis.js';
 import {
   createHelmetMiddleware,
   createCorsMiddleware,
@@ -32,6 +33,7 @@ const swaggerSpec = JSON.parse(fs.readFileSync(SWAGGER_PATH, 'utf-8'));
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+getRedisClient();
 
 // Port/Origin CORS security, HTTP security headers & payload size guard
 app.use(createHelmetMiddleware());
@@ -48,6 +50,7 @@ app.get('/api/health', (_req, res) => {
     status: 'healthy',
     service: 'hotel-delta-dream-backend',
     port: PORT,
+    redis: isRedisReady() ? 'connected' : 'fallback',
     swagger: '/api/docs',
   });
 });

@@ -7,6 +7,7 @@ import {
   updateBooking,
 } from '../models/bookingModel.js';
 import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
+import { delCache } from '../lib/redis.js';
 
 const router = Router();
 
@@ -60,6 +61,7 @@ router.post('/', async (req, res) => {
       );
     }
 
+    await delCache('cache:rooms');
     res.status(201).json(booking);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -80,6 +82,7 @@ router.patch('/:id/check-in', async (req, res) => {
       'Occupied',
       `Checked in: ${existing.guestName}`
     );
+    await delCache('cache:rooms');
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -101,6 +104,7 @@ router.patch('/:id/check-out', async (req, res) => {
       'Cleaning/Maintenance',
       'Checkout complete — housekeeping queued'
     );
+    await delCache('cache:rooms');
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -124,6 +128,7 @@ router.patch('/:id/cancel', async (req, res) => {
         'Released from cancelled reservation'
       );
     }
+    await delCache('cache:rooms');
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -151,6 +156,7 @@ router.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Booking not found' });
     }
+    await delCache('cache:rooms');
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

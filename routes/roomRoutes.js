@@ -6,12 +6,17 @@ import {
   updateRoomStatus,
   updateRoom,
 } from '../models/roomModel.js';
+import { getCache, setCache, delCache } from '../lib/redis.js';
 
 const router = Router();
+const CACHE_KEY = 'cache:rooms';
 
 router.get('/', async (_req, res) => {
   try {
+    const cached = await getCache(CACHE_KEY);
+    if (cached) return res.json(cached);
     const rooms = await listRooms();
+    await setCache(CACHE_KEY, rooms, 120);
     res.json(rooms);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -34,6 +39,7 @@ router.post('/', async (req, res) => {
       status: req.body.status,
       housekeepingNote: req.body.housekeepingNote,
     });
+    await delCache(CACHE_KEY);
     res.status(201).json(created);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -66,6 +72,7 @@ router.patch('/:number/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Room not found' });
     }
+    await delCache(CACHE_KEY);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -78,6 +85,7 @@ router.patch('/:number', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Room not found' });
     }
+    await delCache(CACHE_KEY);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

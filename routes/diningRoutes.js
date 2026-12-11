@@ -9,12 +9,17 @@ import {
   updateRestaurantOrderStatus,
   updateRestaurantOrder,
 } from '../models/diningModel.js';
+import { getCache, setCache, delCache } from '../lib/redis.js';
 
 const router = Router();
+const MENU_CACHE_KEY = 'cache:menu';
 
 router.get('/menu', async (_req, res) => {
   try {
+    const cached = await getCache(MENU_CACHE_KEY);
+    if (cached) return res.json(cached);
     const menu = await listMenuItems();
+    await setCache(MENU_CACHE_KEY, menu, 180);
     res.json(menu);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -28,6 +33,7 @@ router.post('/menu', async (req, res) => {
       return res.status(400).json({ error: 'name and price are required' });
     }
     const created = await createMenuItem(req.body);
+    await delCache(MENU_CACHE_KEY);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -40,6 +46,7 @@ router.patch('/menu/:id/toggle', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Menu item not found' });
     }
+    await delCache(MENU_CACHE_KEY);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -52,6 +59,7 @@ router.patch('/menu/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Menu item not found' });
     }
+    await delCache(MENU_CACHE_KEY);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

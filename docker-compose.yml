@@ -1,4 +1,17 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: hotel-delta-dream-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     build:
       context: .
@@ -6,10 +19,14 @@ services:
     container_name: hotel-delta-dream-backend
     ports:
       - "5001:5000"
+    depends_on:
+      redis:
+        condition: service_healthy
     environment:
       - PORT=5000
       - NODE_ENV=production
       - DB_PATH=./data/hotel.db
+      - REDIS_URL=redis://redis:6379
       - API_KEY=${API_KEY:-delta-dream-api-2026}
       - AUTH_SECRET=${AUTH_SECRET:-delta-dream-hmac-secret-2026}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:6001,http://127.0.0.1:6001,http://localhost:5001,http://127.0.0.1:5001}
@@ -22,3 +39,6 @@ services:
       retries: 3
       start_period: 10s
     restart: unless-stopped
+
+volumes:
+  redis_data:
