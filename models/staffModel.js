@@ -1,4 +1,12 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  hashPassword,
+  verifyPassword,
+  normalizeRoleSlug,
+} from '../database.js';
 
 const DEFAULT_TODAY = '2026-12-04';
 
@@ -7,6 +15,9 @@ function mapStaff(row) {
   return {
     id: row.id,
     name: row.name,
+    email: row.email || '',
+    accountType: row.account_type || 'staff',
+    hasPassword: Boolean(row.password_hash),
     phone: row.phone,
     role: row.role,
     shift: row.shift,
@@ -131,7 +142,7 @@ function upsertMonthlyRecord(db, staffId, dateStr, attendanceStatus, checkInTime
 
 export async function listStaff() {
   const db = await getDb();
-  const rows = queryAll(db, 'SELECT * FROM staff ORDER BY id ASC');
+  const rows = queryAll(db, 'SELECT * FROM users ORDER BY id ASC');
   return rows.map(mapStaff);
 }
 
@@ -152,23 +163,36 @@ export async function listMonthlyAttendance(month) {
 
 export async function createStaffMember(data) {
   const db = await getDb();
-  const id = data.id || `STF-${Math.floor(110 + Math.random() * 880)}`;
+  const normalizedRole = normalizeRoleSlug(data.role);
+  const accountType =
+    data.accountType === 'admin' || normalizedRole === 'admin'
+      ? 'admin'
+      : 'staff';
+  const id =
+    data.id ||
+    `${accountType === 'admin' ? 'ADM' : 'STF'}-${Math.floor(110 + Math.random() * 880)}`;
   const dateStr = data.attendanceDate || DEFAULT_TODAY;
   const status = data.attendanceStatus || 'Present';
   const checkIn = data.checkInTime || '';
+  const slug = String(data.name || 'user').toLowerCase().trim().replace(/\s+/g, '.');
+  const cleanEmail = (data.email || `${slug}@hoteldeltadream.in`).trim().toLowerCase();
+  const passwordHash = hashPassword(data.password || '123456');
 
   runQuery(
     db,
-    `INSERT INTO staff (
-      id, name, phone, role, shift, attendance_status,
-      attendance_date, check_in_time, vehicle_assigned, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (
+      id, name, email, password_hash, account_type, phone, role, shift,
+      attendance_status, attendance_date, check_in_time, vehicle_assigned, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.name,
+      cleanEmail,
+      passwordHash,
+      accountType,
       data.phone,
-      data.role,
-      data.shift || 'Morning A (6AM–2PM)',
+      normalizedRole,
+      data.shift || 'Full Day',
       status,
       dateStr,
       checkIn,
@@ -179,9 +203,44 @@ export async function createStaffMember(data) {
 
   const monthlyRecord = upsertMonthlyRecord(db, id, dateStr, status, checkIn);
   return {
-    ...mapStaff(queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id])),
+    ...mapStaff(queryOne(db, 'SELECT * FROM users WHERE id = ?', [id])),
     monthlyRecord,
   };
+}
+
+export async function authenticateUser({ email, staffId, accountType, password }) {
+  const db = await getDb();
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const cleanId = typeof staffId === 'string' ? staffId.trim() : '';
+
+  let userRow = null;
+  if (cleanId && cleanId !== 'FD-STAFF') {
+    userRow = queryOne(db, 'SELECT * FROM users WHERE id = ?', [cleanId]);
+  }
+  if (!userRow && cleanEmail) {
+    userRow = queryOne(db, 'SELECT * FROM users WHERE LOWER(email) = ?', [cleanEmail]);
+  }
+  if (!userRow && accountType === 'admin') {
+    userRow = queryOne(
+      db,
+      "SELECT * FROM users WHERE account_type = 'admin' ORDER BY id ASC LIMIT 1"
+    );
+  }
+  if (!userRow && accountType === 'staff') {
+    userRow = queryOne(
+      db,
+      "SELECT * FROM users WHERE account_type != 'admin' ORDER BY id ASC LIMIT 1"
+    );
+  }
+
+  if (!userRow) {
+    return { ok: false, error: 'User account not found.' };
+  }
+  if (!password || !verifyPassword(password, userRow.password_hash)) {
+    return { ok: false, error: 'Invalid password. Please enter the correct password.' };
+  }
+
+  return { ok: true, user: mapStaff(userRow) };
 }
 
 export async function updateStaffAttendance(
@@ -191,7 +250,7 @@ export async function updateStaffAttendance(
   date = DEFAULT_TODAY
 ) {
   const db = await getDb();
-  const existing = queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id]);
+  const existing = queryOne(db, 'SELECT * FROM users WHERE id = ?', [id]);
   if (!existing) return null;
 
   const nextTime =
@@ -221,7 +280,7 @@ export async function updateStaffAttendance(
   if (safeDate >= (existing.attendance_date || DEFAULT_TODAY)) {
     runQuery(
       db,
-      `UPDATE staff
+      `UPDATE users
        SET attendance_status = ?, attendance_date = ?, check_in_time = ?
        WHERE id = ?`,
       [attendanceStatus, safeDate, nextTime, id]
@@ -229,25 +288,42 @@ export async function updateStaffAttendance(
   }
 
   return {
-    staffMember: mapStaff(queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id])),
+    staffMember: mapStaff(queryOne(db, 'SELECT * FROM users WHERE id = ?', [id])),
     monthlyRecord,
   };
 }
 
 export async function updateStaff(id, patch) {
   const db = await getDb();
-  const existing = queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id]);
+  const existing = queryOne(db, 'SELECT * FROM users WHERE id = ?', [id]);
   if (!existing) return null;
+
+  const nextPasswordHash =
+    typeof patch.password === 'string' && patch.password.trim()
+      ? hashPassword(patch.password.trim())
+      : existing.password_hash;
+
+  const nextRole =
+    patch.role !== undefined ? normalizeRoleSlug(patch.role) : existing.role;
+  const nextAccountType =
+    patch.accountType !== undefined
+      ? patch.accountType
+      : nextRole === 'admin'
+        ? 'admin'
+        : existing.account_type || 'staff';
 
   runQuery(
     db,
-    `UPDATE staff
-     SET name = ?, phone = ?, role = ?, shift = ?, vehicle_assigned = ?, notes = ?
+    `UPDATE users
+     SET name = ?, email = ?, password_hash = ?, account_type = ?, phone = ?, role = ?, shift = ?, vehicle_assigned = ?, notes = ?
      WHERE id = ?`,
     [
       patch.name !== undefined ? patch.name : existing.name,
+      patch.email !== undefined ? String(patch.email).trim().toLowerCase() : existing.email,
+      nextPasswordHash,
+      nextAccountType,
       patch.phone !== undefined ? patch.phone : existing.phone,
-      patch.role !== undefined ? patch.role : existing.role,
+      nextRole,
       patch.shift !== undefined ? patch.shift : existing.shift,
       patch.vehicleAssigned !== undefined
         ? patch.vehicleAssigned
@@ -257,5 +333,5 @@ export async function updateStaff(id, patch) {
     ]
   );
 
-  return mapStaff(queryOne(db, 'SELECT * FROM staff WHERE id = ?', [id]));
+  return mapStaff(queryOne(db, 'SELECT * FROM users WHERE id = ?', [id]));
 }

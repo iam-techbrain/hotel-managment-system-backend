@@ -69,6 +69,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/staff', staffRoutes);
+app.use('/api/users', staffRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/dining', diningRoutes);
 app.use('/api/complaints', complaintRoutes);

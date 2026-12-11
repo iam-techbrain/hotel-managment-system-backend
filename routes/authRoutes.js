@@ -1,35 +1,52 @@
 import { Router } from 'express';
 import { signAuthToken } from '../middleware/security.js';
+import { authenticateUser } from '../models/staffModel.js';
 
 const router = Router();
 
-router.post('/login', (req, res) => {
-  const { name, email, role, shift, staffId } = req.body || {};
-  const cleanName = (name || 'John Carter').trim();
-  const cleanRole = role || 'Front Desk Manager';
-  const cleanStaffId = (staffId || 'FD-MANAGER').trim();
-  const emailSlug = cleanName.toLowerCase().replace(/\s+/g, '.');
+router.post('/login', async (req, res) => {
+  try {
+    const { email, staffId, accountType, password } = req.body || {};
+    const result = await authenticateUser({
+      email,
+      staffId,
+      accountType,
+      password,
+    });
 
-  const user = {
-    name: cleanName,
-    role: cleanRole,
-    shift: shift || 'Morning A',
-    staffId: cleanStaffId,
-    email: (email || `${emailSlug}@deltadream.in`).trim(),
-    phone: '+91 98450 00112',
-  };
+    if (!result.ok || !result.user) {
+      return res.status(401).json({
+        authenticated: false,
+        error: result.error || 'Invalid credentials',
+      });
+    }
 
-  const token = signAuthToken({
-    sub: cleanStaffId,
-    name: cleanName,
-    role: cleanRole,
-  });
+    const dbUser = result.user;
+    const user = {
+      name: dbUser.name,
+      role: dbUser.role,
+      accountType: dbUser.accountType,
+      shift: dbUser.shift,
+      staffId: dbUser.id,
+      email: dbUser.email,
+      phone: dbUser.phone,
+    };
 
-  res.json({
-    authenticated: true,
-    token,
-    user,
-  });
+    const token = signAuthToken({
+      sub: dbUser.id,
+      name: dbUser.name,
+      role: dbUser.role,
+      accountType: dbUser.accountType,
+    });
+
+    res.json({
+      authenticated: true,
+      token,
+      user,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 export default router;

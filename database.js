@@ -1,7 +1,33 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import initSqlJs from 'sql.js';
+
+export function normalizeRoleSlug(role) {
+  const raw = String(role || '').trim();
+  if (!raw) return 'front-desk';
+  if (/admin|owner/i.test(raw)) return 'admin';
+  if (/front[\s_-]*desk/i.test(raw)) return 'front-desk';
+  return raw.toLowerCase().replace(/\s+/g, '-');
+}
+
+export function hashPassword(password) {
+  const plain = String(password || '');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return false;
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const derivedBuf = crypto.scryptSync(String(password || ''), salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
@@ -72,9 +98,12 @@ export async function getDb() {
 
     DROP TABLE IF EXISTS hall_bookings;
 
-    CREATE TABLE IF NOT EXISTS staff (
+    CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL DEFAULT '',
+      account_type TEXT NOT NULL DEFAULT 'staff',
       phone TEXT NOT NULL,
       role TEXT NOT NULL,
       shift TEXT NOT NULL,
@@ -190,6 +219,9 @@ export async function getDb() {
     "ALTER TABLE bookings ADD COLUMN event_name TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN event_type TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN time_slot TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'staff'",
   ];
   for (const sql of alterStatements) {
     try {
@@ -197,6 +229,92 @@ export async function getDb() {
     } catch {
       // Column already exists
     }
+  }
+
+  // Migrate legacy staff table into users table if present
+  try {
+    const legacyStaff = queryAll(
+      dbInstance,
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='staff'"
+    );
+    if (legacyStaff.length > 0) {
+      const oldRows = queryAll(dbInstance, 'SELECT * FROM staff');
+      const defaultStaffHash = hashPassword(process.env.DEFAULT_STAFF_PASSWORD || '123456');
+      for (const r of oldRows) {
+        const slug = String(r.name || 'staff').toLowerCase().trim().replace(/\s+/g, '.');
+        dbInstance.run(
+          `INSERT OR IGNORE INTO users (
+            id, name, email, password_hash, account_type, phone, role, shift,
+            attendance_status, attendance_date, check_in_time, vehicle_assigned, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            r.id,
+            r.name,
+            `${slug}@hoteldeltadream.in`,
+            defaultStaffHash,
+            'staff',
+            r.phone || '',
+            r.role || 'Staff',
+            r.shift || 'Full Day',
+            r.attendance_status || 'Present',
+            r.attendance_date || '2026-12-04',
+            r.check_in_time || '',
+            r.vehicle_assigned || '',
+            r.notes || '',
+          ]
+        );
+      }
+      dbInstance.run('DROP TABLE IF EXISTS staff');
+    }
+  } catch {
+    // Ignore migration errors
+  }
+
+  // Seed default Admin user in users table if none exists
+  try {
+    const existingAdmin = queryOne(
+      dbInstance,
+      "SELECT id FROM users WHERE account_type = 'admin' LIMIT 1"
+    );
+    if (!existingAdmin) {
+      const adminPass = process.env.DEFAULT_ADMIN_PASSWORD || 'admin123';
+      dbInstance.run(
+        `INSERT INTO users (
+          id, name, email, password_hash, account_type, phone, role, shift,
+          attendance_status, attendance_date, check_in_time, vehicle_assigned, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          'ADMIN-01',
+          'Hotel Admin',
+          'admin@hoteldeltadream.in',
+          hashPassword(adminPass),
+          'admin',
+          '+91 74884 63288',
+          'admin',
+          'Full Day',
+          'Present',
+          '2026-12-04',
+          '09:00 AM',
+          '',
+          'Primary system administrator',
+        ]
+      );
+    }
+  } catch {
+    // Ignore admin seed error
+  }
+
+  // Normalize existing users.role values to lowercase slugs (admin, front-desk, etc.)
+  try {
+    const allUsers = queryAll(dbInstance, 'SELECT id, role FROM users');
+    for (const u of allUsers) {
+      const slug = normalizeRoleSlug(u.role);
+      if (slug && slug !== u.role) {
+        dbInstance.run('UPDATE users SET role = ? WHERE id = ?', [slug, u.id]);
+      }
+    }
+  } catch {
+    // Ignore role normalization errors
   }
 
   saveDatabase();
