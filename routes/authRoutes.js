@@ -4,7 +4,7 @@ import { signAuthToken } from '../middleware/security.js';
 const router = Router();
 
 router.post('/login', (req, res) => {
-  const { name, role, shift, staffId } = req.body || {};
+  const { name, email, role, shift, staffId } = req.body || {};
   const cleanName = (name || 'John Carter').trim();
   const cleanRole = role || 'Front Desk Manager';
   const cleanStaffId = (staffId || 'FD-MANAGER').trim();
@@ -15,7 +15,7 @@ router.post('/login', (req, res) => {
     role: cleanRole,
     shift: shift || 'Morning A',
     staffId: cleanStaffId,
-    email: `${emailSlug}@deltadream.in`,
+    email: (email || `${emailSlug}@deltadream.in`).trim(),
     phone: '+91 98450 00112',
   };
 
