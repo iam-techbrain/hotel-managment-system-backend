@@ -176,6 +176,11 @@ export async function getDb() {
       active INTEGER NOT NULL DEFAULT 1,
       is_custom INTEGER NOT NULL DEFAULT 1
     );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
   `);
 
   const alterStatements = [

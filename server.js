@@ -20,6 +20,7 @@ import diningRoutes from './routes/diningRoutes.js';
 import complaintRoutes from './routes/complaintRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
@@ -70,6 +71,7 @@ app.use('/api/dining', diningRoutes);
 app.use('/api/complaints', complaintRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/channels', channelRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Serve compiled React frontend in single-container production mode
 if (fs.existsSync(FRONTEND_DIST)) {
