@@ -63,14 +63,36 @@ export function createCorsMiddleware() {
   });
 }
 
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) {
+    return cfIp.trim();
+  }
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
 export function createApiRateLimiter() {
   return rateLimit({
     windowMs: 60 * 1000,
-    max: Number(process.env.RATE_LIMIT_MAX) || 180,
+    max: Number(process.env.RATE_LIMIT_MAX) || 1000,
+    keyGenerator: getClientIp,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
       error: 'Too many requests from this IP. Please slow down.',
+    },
+  });
+}
+
+export function createLoginRateLimiter() {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: Number(process.env.LOGIN_RATE_LIMIT_MAX) || 20,
+    keyGenerator: getClientIp,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Too many login attempts from this IP. Please try again in a minute.',
     },
   });
 }

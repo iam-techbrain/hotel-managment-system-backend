@@ -9,6 +9,7 @@ import {
   createHelmetMiddleware,
   createCorsMiddleware,
   createApiRateLimiter,
+  createLoginRateLimiter,
   requireApiAuth,
 } from './middleware/security.js';
 import roomRoutes from './routes/roomRoutes.js';
@@ -30,6 +31,7 @@ const swaggerSpec = JSON.parse(fs.readFileSync(SWAGGER_PATH, 'utf-8'));
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 // Port/Origin CORS security, HTTP security headers & payload size guard
 app.use(createHelmetMiddleware());
@@ -37,6 +39,7 @@ app.use(createCorsMiddleware());
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limit & API Key / Bearer token enforcement for /api/*
+app.use('/api/auth/login', createLoginRateLimiter());
 app.use('/api', createApiRateLimiter());
 app.use('/api', requireApiAuth);
 
