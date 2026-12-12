@@ -29,7 +29,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - API_KEY=${API_KEY:-delta-dream-api-2026}
       - AUTH_SECRET=${AUTH_SECRET:-delta-dream-hmac-secret-2026}
-      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:6001,http://127.0.0.1:6001,http://localhost:5001,http://127.0.0.1:5001}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:6001,http://127.0.0.1:6001,http://localhost:5001,http://127.0.0.1:5001,https://hotel-managment-system-frontend.afzalalam-afzuu.workers.dev,https://hoteldeltadream.in,https://www.hoteldeltadream.in}
     volumes:
       - ./data:/app/backend/data
     healthcheck:
