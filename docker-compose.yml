@@ -2,11 +2,11 @@ services:
   redis:
     image: redis:7-alpine
     container_name: hotel-delta-dream-redis
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 15s
       timeout: 3s
       retries: 5
@@ -18,7 +18,7 @@ services:
       dockerfile: Dockerfile
     container_name: hotel-delta-dream-backend
     ports:
-      - "5001:5000"
+      - "5003:5000"
     depends_on:
       redis:
         condition: service_healthy
@@ -33,7 +33,7 @@ services:
     volumes:
       - ./data:/app/backend/data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/api/health"]
+      test: [ "CMD", "wget", "-qO-", "http://127.0.0.1:5000/api/health" ]
       interval: 30s
       timeout: 5s
       retries: 3
