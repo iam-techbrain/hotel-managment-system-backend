@@ -158,7 +158,9 @@ export function requireApiAuth(req, res, next) {
     reqPath === '/docs' ||
     reqPath.startsWith('/docs/') ||
     reqPath === '/docs.json' ||
-    reqPath === '/auth/login'
+    reqPath === '/auth/login' ||
+    (req.method === 'GET' && reqPath === '/public/availability') ||
+    (req.method === 'GET' && reqPath === '/settings')
   ) {
     return next();
   }

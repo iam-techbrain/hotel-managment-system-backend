@@ -14,6 +14,7 @@ import {
   requireApiAuth,
 } from './middleware/security.js';
 import roomRoutes from './routes/roomRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import staffRoutes from './routes/staffRoutes.js';
@@ -69,6 +70,7 @@ app.use(
 );
 
 app.use('/api/auth', authRoutes);
+app.use('/api/public', publicRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/staff', staffRoutes);

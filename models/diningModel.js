@@ -1,4 +1,8 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  findActiveBookingIdForRoom,
+  syncBookingServices,
+} from './bookingModel.js';
 
 function mapMenuItem(row) {
   if (!row) return null;
@@ -23,6 +27,7 @@ function mapOrder(row) {
   }
   return {
     id: row.id,
+    bookingId: row.booking_id || '',
     orderFor: row.order_for,
     roomNumber: row.room_number,
     guestName: row.guest_name,
@@ -30,6 +35,7 @@ function mapOrder(row) {
     totalAmount: row.total_amount,
     paymentStatus: row.payment_status,
     status: row.status,
+    orderDate: row.order_date || '',
     orderTime: row.order_time,
     notes: row.notes,
   };
@@ -43,7 +49,7 @@ export async function listMenuItems() {
 
 export async function createMenuItem(data) {
   const db = await getDb();
-  const id = data.id || `MENU-${Math.floor(110 + Math.random() * 880)}`;
+  const id = data.id || generateUid('MENU');
   runQuery(
     db,
     `INSERT INTO menu_items (id, name, category, price, diet_type, available, prep_time)
@@ -85,20 +91,27 @@ export async function listRestaurantOrders() {
 
 export async function createRestaurantOrder(data) {
   const db = await getDb();
-  const id = data.id || `ORD-${Math.floor(510 + Math.random() * 480)}`;
+  const id = data.id || generateUid('ORD');
   const items = Array.isArray(data.items) ? data.items : [];
   const totalAmount =
     Number(data.totalAmount) ||
     items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.qty || 1), 0);
+  const bookingId =
+    (data.bookingId || '').trim() ||
+    (data.orderFor === 'Room' && data.roomNumber
+      ? await findActiveBookingIdForRoom(data.roomNumber)
+      : '');
+  const orderDate = data.orderDate || new Date().toISOString().slice(0, 10);
 
   runQuery(
     db,
     `INSERT INTO restaurant_orders (
-      id, order_for, room_number, guest_name, items,
-      total_amount, payment_status, status, order_time, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, booking_id, order_for, room_number, guest_name, items,
+      total_amount, payment_status, status, order_date, order_time, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
+      bookingId,
       data.orderFor,
       data.roomNumber || '',
       data.guestName,
@@ -106,6 +119,7 @@ export async function createRestaurantOrder(data) {
       totalAmount,
       data.paymentStatus || (data.roomNumber ? 'Room Bill' : 'Pending'),
       data.status || 'Pending',
+      orderDate,
       data.orderTime ||
         new Date().toLocaleTimeString('en-IN', {
           hour: '2-digit',
@@ -114,6 +128,7 @@ export async function createRestaurantOrder(data) {
       data.notes || '',
     ]
   );
+  if (bookingId) await syncBookingServices(bookingId);
   return mapOrder(
     queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id])
   );
@@ -135,6 +150,7 @@ export async function updateRestaurantOrderStatus(id, status, paymentStatus) {
     'UPDATE restaurant_orders SET status = ?, payment_status = ? WHERE id = ?',
     [nextStatus, nextPayment, id]
   );
+  if (existing.booking_id) await syncBookingServices(existing.booking_id);
   return mapOrder(
     queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id])
   );
@@ -161,6 +177,14 @@ export async function updateMenuItem(id, patch) {
     ]
   );
   return mapMenuItem(queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]));
+}
+
+export async function deleteMenuItem(id) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]);
+  if (!existing) return null;
+  runQuery(db, 'DELETE FROM menu_items WHERE id = ?', [id]);
+  return { deleted: true, id };
 }
 
 export async function updateRestaurantOrder(id, patch) {
@@ -190,4 +214,17 @@ export async function updateRestaurantOrder(id, patch) {
     ]
   );
   return mapOrder(queryOne(db, 'SELECT * FROM restaurant_orders WHERE id = ?', [id]));
+}
+
+export async function deleteRestaurantOrder(id) {
+  const db = await getDb();
+  const existing = queryOne(
+    db,
+    'SELECT * FROM restaurant_orders WHERE id = ?',
+    [id]
+  );
+  if (!existing) return null;
+  runQuery(db, 'DELETE FROM restaurant_orders WHERE id = ?', [id]);
+  if (existing.booking_id) await syncBookingServices(existing.booking_id);
+  return { deleted: true, id };
 }

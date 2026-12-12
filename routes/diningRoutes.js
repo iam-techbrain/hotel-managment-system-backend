@@ -4,10 +4,12 @@ import {
   createMenuItem,
   toggleMenuItemAvailability,
   updateMenuItem,
+  deleteMenuItem,
   listRestaurantOrders,
   createRestaurantOrder,
   updateRestaurantOrderStatus,
   updateRestaurantOrder,
+  deleteRestaurantOrder,
 } from '../models/diningModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
 
@@ -66,6 +68,19 @@ router.patch('/menu/:id', async (req, res) => {
   }
 });
 
+router.delete('/menu/:id', async (req, res) => {
+  try {
+    const deleted = await deleteMenuItem(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Menu item not found' });
+    }
+    await delCache(MENU_CACHE_KEY);
+    res.json(deleted);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/orders', async (_req, res) => {
   try {
     const orders = await listRestaurantOrders();
@@ -114,6 +129,18 @@ router.patch('/orders/:id', async (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/orders/:id', async (req, res) => {
+  try {
+    const deleted = await deleteRestaurantOrder(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    res.json(deleted);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

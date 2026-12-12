@@ -4,6 +4,7 @@ import {
   createDriverTrip,
   updateDriverTripStatus,
   updateDriverTrip,
+  deleteDriverTrip,
 } from '../models/driverModel.js';
 
 const router = Router();
@@ -55,6 +56,18 @@ router.patch('/trips/:id', async (req, res) => {
       return res.status(404).json({ error: 'Trip not found' });
     }
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/trips/:id', async (req, res) => {
+  try {
+    const deleted = await deleteDriverTrip(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Trip not found' });
+    }
+    res.json(deleted);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

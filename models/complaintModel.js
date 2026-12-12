@@ -1,4 +1,4 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
 
 function mapComplaint(row) {
   if (!row) return null;
@@ -24,7 +24,7 @@ export async function listComplaints() {
 
 export async function createComplaint(data) {
   const db = await getDb();
-  const id = data.id || `CMP-${Math.floor(410 + Math.random() * 580)}`;
+  const id = data.id || generateUid('CMP');
   const nowStr =
     data.createdAt ||
     `2026-12-04 ${new Date().toLocaleTimeString('en-IN', {

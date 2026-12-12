@@ -1,9 +1,14 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  findActiveBookingIdForRoom,
+  syncBookingServices,
+} from './bookingModel.js';
 
 function mapTrip(row) {
   if (!row) return null;
   return {
     id: row.id,
+    bookingId: row.booking_id || '',
     driverId: row.driver_id,
     driverName: row.driver_name,
     vehicleInfo: row.vehicle_info,
@@ -28,16 +33,20 @@ export async function listDriverTrips() {
 
 export async function createDriverTrip(data) {
   const db = await getDb();
-  const id = data.id || `TRP-${Math.floor(310 + Math.random() * 680)}`;
+  const id = data.id || generateUid('TRP');
+  const bookingId =
+    (data.bookingId || '').trim() ||
+    (await findActiveBookingIdForRoom(data.roomNumber));
   runQuery(
     db,
     `INSERT INTO driver_trips (
-      id, driver_id, driver_name, vehicle_info, room_number,
+      id, booking_id, driver_id, driver_name, vehicle_info, room_number,
       guest_name, guest_phone, trip_type, pickup_location, drop_location,
       dispatch_time, trip_date, status, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
+      bookingId,
       data.driverId,
       data.driverName,
       data.vehicleInfo || '',
@@ -57,6 +66,7 @@ export async function createDriverTrip(data) {
       data.notes || '',
     ]
   );
+  if (bookingId) await syncBookingServices(bookingId);
   return mapTrip(queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]));
 }
 
@@ -66,6 +76,7 @@ export async function updateDriverTripStatus(id, status) {
   if (!existing) return null;
 
   runQuery(db, 'UPDATE driver_trips SET status = ? WHERE id = ?', [status, id]);
+  if (existing.booking_id) await syncBookingServices(existing.booking_id);
   return mapTrip(queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]));
 }
 
@@ -107,4 +118,13 @@ export async function updateDriverTrip(id, patch) {
   );
 
   return mapTrip(queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]));
+}
+
+export async function deleteDriverTrip(id) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM driver_trips WHERE id = ?', [id]);
+  if (!existing) return null;
+  runQuery(db, 'DELETE FROM driver_trips WHERE id = ?', [id]);
+  if (existing.booking_id) await syncBookingServices(existing.booking_id);
+  return { deleted: true, id };
 }

@@ -1,4 +1,4 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
 
 function mapFeedback(row) {
   if (!row) return null;
@@ -25,7 +25,7 @@ export async function listFeedbacks() {
 
 export async function createFeedback(data) {
   const db = await getDb();
-  const id = data.id || `FDB-${Math.floor(610 + Math.random() * 380)}`;
+  const id = data.id || generateUid('FDB');
   const rating = Math.min(5, Math.max(1, Number(data.rating) || 5));
 
   runQuery(

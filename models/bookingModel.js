@@ -1,4 +1,4 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
 
 function parseGuestDetails(raw) {
   try {
@@ -38,8 +38,83 @@ function mapBooking(row) {
     amount: row.amount,
     paymentStatus: row.payment_status,
     status: row.status,
+    hasDriver: Boolean(row.has_driver),
+    driverServices: parseGuestDetails(row.driver_services_json),
+    hasCanteen: Boolean(row.has_canteen),
+    canteenOrders: parseGuestDetails(row.canteen_orders_json),
     notes: row.notes,
   };
+}
+
+export async function findActiveBookingIdForRoom(roomNumber) {
+  if (!roomNumber) return '';
+  const db = await getDb();
+  const row = queryOne(
+    db,
+    `SELECT id FROM bookings
+     WHERE room_number = ? AND status IN ('Checked-In', 'Confirmed')
+     ORDER BY CASE WHEN status = 'Checked-In' THEN 0 ELSE 1 END, rowid DESC
+     LIMIT 1`,
+    [String(roomNumber).trim()]
+  );
+  return row?.id || '';
+}
+
+export async function syncBookingServices(bookingId) {
+  if (!bookingId) return;
+  const db = await getDb();
+  const trips = queryAll(
+    db,
+    'SELECT * FROM driver_trips WHERE booking_id = ? ORDER BY rowid DESC',
+    [bookingId]
+  ).map((t) => ({
+    id: t.id,
+    driverId: t.driver_id,
+    driverName: t.driver_name,
+    tripType: t.trip_type,
+    pickupLocation: t.pickup_location,
+    dropLocation: t.drop_location,
+    tripDate: t.trip_date,
+    dispatchTime: t.dispatch_time,
+    status: t.status,
+  }));
+
+  const orders = queryAll(
+    db,
+    'SELECT * FROM restaurant_orders WHERE booking_id = ? ORDER BY rowid DESC',
+    [bookingId]
+  ).map((o) => {
+    let items = [];
+    try {
+      items = o.items ? JSON.parse(o.items) : [];
+    } catch {
+      items = [];
+    }
+    return {
+      id: o.id,
+      items,
+      totalAmount: o.total_amount,
+      paymentStatus: o.payment_status,
+      status: o.status,
+      orderDate: o.order_date || '',
+      orderTime: o.order_time,
+      notes: o.notes || '',
+    };
+  });
+
+  runQuery(
+    db,
+    `UPDATE bookings
+     SET has_driver = ?, driver_services_json = ?, has_canteen = ?, canteen_orders_json = ?
+     WHERE id = ?`,
+    [
+      trips.length > 0 ? 1 : 0,
+      JSON.stringify(trips),
+      orders.length > 0 ? 1 : 0,
+      JSON.stringify(orders),
+      bookingId,
+    ]
+  );
 }
 
 export async function listBookings() {
@@ -59,8 +134,7 @@ export async function createBooking(payload) {
     payload.bookingKind === 'hall' ||
     payload.roomNumber === '101' ||
     payload.roomType === 'Hall';
-  const randomNum = Math.floor(1100 + Math.random() * 8800);
-  const id = payload.id || (isHall ? `HALL-${randomNum}` : `WLK-${randomNum}`);
+  const id = payload.id || generateUid(isHall ? 'HALL' : 'WLK');
 
   runQuery(
     db,
@@ -167,4 +241,37 @@ export async function updateBooking(id, patch) {
   );
 
   return getBookingById(id);
+}
+
+export async function deleteBooking(id) {
+  const db = await getDb();
+  const existing = await getBookingById(id);
+  if (!existing) return null;
+
+  const tripCount = queryOne(
+    db,
+    'SELECT COUNT(*) as cnt FROM driver_trips WHERE booking_id = ?',
+    [id]
+  );
+  const orderCount = queryOne(
+    db,
+    'SELECT COUNT(*) as cnt FROM restaurant_orders WHERE booking_id = ?',
+    [id]
+  );
+
+  if (
+    existing.hasDriver ||
+    existing.hasCanteen ||
+    (tripCount?.cnt || 0) > 0 ||
+    (orderCount?.cnt || 0) > 0
+  ) {
+    const err = new Error(
+      `Cannot delete Booking #${id}: it has linked driver trips or cafeteria orders. Delete them first.`
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  runQuery(db, 'DELETE FROM bookings WHERE id = ?', [id]);
+  return existing;
 }

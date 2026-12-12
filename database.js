@@ -4,6 +4,11 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import initSqlJs from 'sql.js';
 
+export function generateUid(prefix = '') {
+  const shortUuid = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+  return prefix ? `${prefix}-${shortUuid}` : crypto.randomUUID();
+}
+
 export function normalizeRoleSlug(role) {
   const raw = String(role || '').trim();
   if (!raw) return 'front-desk';
@@ -219,6 +224,13 @@ export async function getDb() {
     "ALTER TABLE bookings ADD COLUMN event_name TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN event_type TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN time_slot TEXT DEFAULT ''",
+    "ALTER TABLE bookings ADD COLUMN has_driver INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE bookings ADD COLUMN driver_services_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE bookings ADD COLUMN has_canteen INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE bookings ADD COLUMN canteen_orders_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE driver_trips ADD COLUMN booking_id TEXT DEFAULT ''",
+    "ALTER TABLE restaurant_orders ADD COLUMN booking_id TEXT DEFAULT ''",
+    "ALTER TABLE restaurant_orders ADD COLUMN order_date TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'staff'",
@@ -302,6 +314,40 @@ export async function getDb() {
     }
   } catch {
     // Ignore admin seed error
+  }
+
+  // Seed default Chef user in users table if none exists
+  try {
+    const existingChef = queryOne(
+      dbInstance,
+      "SELECT id FROM users WHERE LOWER(role) = 'chef' LIMIT 1"
+    );
+    if (!existingChef) {
+      const chefPass = process.env.DEFAULT_CHEF_PASSWORD || 'chef123';
+      dbInstance.run(
+        `INSERT INTO users (
+          id, name, email, password_hash, account_type, phone, role, shift,
+          attendance_status, attendance_date, check_in_time, vehicle_assigned, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          'CHEF-01',
+          'Head Chef',
+          'chef@hoteldeltadream.in',
+          hashPassword(chefPass),
+          'staff',
+          '+91 79923 54654',
+          'chef',
+          'Full Day',
+          'Present',
+          '2026-12-04',
+          '08:00 AM',
+          '',
+          'Kitchen & Cafeteria Head',
+        ]
+      );
+    }
+  } catch {
+    // Ignore chef seed error
   }
 
   // Normalize existing users.role values to lowercase slugs (admin, front-desk, etc.)

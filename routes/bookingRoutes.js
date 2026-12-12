@@ -5,6 +5,7 @@ import {
   createBooking,
   updateBookingFields,
   updateBooking,
+  deleteBooking,
 } from '../models/bookingModel.js';
 import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
 import { delCache } from '../lib/redis.js';
@@ -16,7 +17,7 @@ router.get('/', async (_req, res) => {
     const bookings = await listBookings();
     res.json(bookings);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -54,17 +55,19 @@ router.post('/', async (req, res) => {
         `${payload.eventName || payload.eventType || 'Hall Event'} (${payload.timeSlot || 'Scheduled'})`
       );
     } else {
-      await updateRoomStatus(
-        roomNum,
-        'Occupied',
-        `Occupied by ${payload.guestName}`
-      );
+      const targetRoomStatus =
+        booking.status === 'Confirmed' ? 'Reserved' : 'Occupied';
+      const targetNote =
+        booking.status === 'Confirmed'
+          ? `Reserved for ${payload.guestName}`
+          : `Occupied by ${payload.guestName}`;
+      await updateRoomStatus(roomNum, targetRoomStatus, targetNote);
     }
 
-    await delCache('cache:rooms');
+    await delCache('cache:rooms', 'cache:public_availability');
     res.status(201).json(booking);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -82,10 +85,10 @@ router.patch('/:id/check-in', async (req, res) => {
       'Occupied',
       `Checked in: ${existing.guestName}`
     );
-    await delCache('cache:rooms');
+    await delCache('cache:rooms', 'cache:public_availability');
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -104,10 +107,10 @@ router.patch('/:id/check-out', async (req, res) => {
       'Cleaning/Maintenance',
       'Checkout complete — housekeeping queued'
     );
-    await delCache('cache:rooms');
+    await delCache('cache:rooms', 'cache:public_availability');
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -128,10 +131,10 @@ router.patch('/:id/cancel', async (req, res) => {
         'Released from cancelled reservation'
       );
     }
-    await delCache('cache:rooms');
+    await delCache('cache:rooms', 'cache:public_availability');
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -146,7 +149,7 @@ router.patch('/:id/pay', async (req, res) => {
     });
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -156,10 +159,36 @@ router.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Booking not found' });
     }
-    await delCache('cache:rooms');
+    await delCache('cache:rooms', 'cache:public_availability');
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await deleteBooking(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const remaining = await listBookings();
+    const hasActive = remaining.some(
+      (b) =>
+        b.roomNumber === deleted.roomNumber &&
+        (b.status === 'Checked-In' || b.status === 'Confirmed')
+    );
+    if (!hasActive) {
+      await updateRoomStatus(
+        deleted.roomNumber,
+        'Available',
+        'Released after booking deletion'
+      );
+    }
+    await delCache('cache:rooms', 'cache:public_availability');
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 

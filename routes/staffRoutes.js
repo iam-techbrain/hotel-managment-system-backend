@@ -5,6 +5,7 @@ import {
   createStaffMember,
   updateStaffAttendance,
   updateStaff,
+  deleteStaff,
 } from '../models/staffModel.js';
 
 const router = Router();
@@ -71,6 +72,18 @@ router.patch('/:id', async (req, res) => {
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await deleteStaff(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json(deleted);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 

@@ -3,6 +3,7 @@ import {
   queryAll,
   queryOne,
   runQuery,
+  generateUid,
   hashPassword,
   verifyPassword,
   normalizeRoleSlug,
@@ -170,7 +171,7 @@ export async function createStaffMember(data) {
       : 'staff';
   const id =
     data.id ||
-    `${accountType === 'admin' ? 'ADM' : 'STF'}-${Math.floor(110 + Math.random() * 880)}`;
+    generateUid(accountType === 'admin' ? 'ADM' : 'STF');
   const dateStr = data.attendanceDate || DEFAULT_TODAY;
   const status = data.attendanceStatus || 'Present';
   const checkIn = data.checkInTime || '';
@@ -334,4 +335,39 @@ export async function updateStaff(id, patch) {
   );
 
   return mapStaff(queryOne(db, 'SELECT * FROM users WHERE id = ?', [id]));
+}
+
+export async function deleteStaff(id) {
+  const db = await getDb();
+  const existing = queryOne(db, 'SELECT * FROM users WHERE id = ?', [id]);
+  if (!existing) return null;
+
+  if (existing.id === 'ADMIN-01' || existing.account_type === 'admin') {
+    const adminCount = queryOne(
+      db,
+      "SELECT COUNT(*) as cnt FROM users WHERE account_type = 'admin'"
+    );
+    if (existing.id === 'ADMIN-01' || (adminCount?.cnt || 0) <= 1) {
+      const err = new Error('Primary Admin account cannot be deleted.');
+      err.status = 400;
+      throw err;
+    }
+  }
+
+  const activeTrip = queryOne(
+    db,
+    "SELECT COUNT(*) as cnt FROM driver_trips WHERE driver_id = ? AND status IN ('En Route', 'Picked Up')",
+    [id]
+  );
+  if ((activeTrip?.cnt || 0) > 0) {
+    const err = new Error(
+      'Cannot delete user while they have an active En Route or Picked Up trip.'
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  runQuery(db, 'DELETE FROM staff_attendance WHERE staff_id = ?', [id]);
+  runQuery(db, 'DELETE FROM users WHERE id = ?', [id]);
+  return { deleted: true, id };
 }

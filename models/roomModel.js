@@ -97,3 +97,76 @@ export async function updateRoom(number, patch) {
 
   return getRoomByNumber(number);
 }
+
+export async function deleteRoom(number) {
+  const db = await getDb();
+  const existing = await getRoomByNumber(number);
+  if (!existing) return null;
+
+  const bookingCount = queryOne(
+    db,
+    'SELECT COUNT(*) as cnt FROM bookings WHERE room_number = ?',
+    [number]
+  );
+  const orderCount = queryOne(
+    db,
+    'SELECT COUNT(*) as cnt FROM restaurant_orders WHERE room_number = ?',
+    [number]
+  );
+
+  if ((bookingCount?.cnt || 0) > 0 || (orderCount?.cnt || 0) > 0) {
+    const err = new Error(
+      `Cannot delete Room ${number}: it has existing bookings or cafeteria orders.`
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  runQuery(db, 'DELETE FROM rooms WHERE number = ?', [number]);
+  return { deleted: true, number };
+}
+
+export async function getPublicRoomAvailability() {
+  const rooms = await listRooms();
+  const guestRooms = rooms.filter(
+    (r) => String(r.type || '').toLowerCase() !== 'hall'
+  );
+  const halls = rooms.filter(
+    (r) => String(r.type || '').toLowerCase() === 'hall'
+  );
+
+  const byType = new Map();
+  for (const r of rooms) {
+    const key = r.type || 'Room';
+    const isHall = key.toLowerCase() === 'hall';
+    if (!byType.has(key)) {
+      byType.set(key, {
+        type: key,
+        isHall,
+        total: 0,
+        available: 0,
+        minPrice: Number(r.pricePerNight) || 0,
+      });
+    }
+    const entry = byType.get(key);
+    entry.total += 1;
+    if (r.status === 'Available') {
+      entry.available += 1;
+    }
+    const price = Number(r.pricePerNight) || 0;
+    if (price > 0 && (entry.minPrice === 0 || price < entry.minPrice)) {
+      entry.minPrice = price;
+    }
+  }
+
+  return {
+    totalRooms: guestRooms.length,
+    availableRooms: guestRooms.filter((r) => r.status === 'Available').length,
+    occupiedRooms: guestRooms.filter((r) => r.status === 'Occupied').length,
+    reservedRooms: guestRooms.filter((r) => r.status === 'Reserved').length,
+    hallsTotal: halls.length,
+    hallsAvailable: halls.filter((r) => r.status === 'Available').length,
+    categories: Array.from(byType.values()),
+    updatedAt: new Date().toISOString(),
+  };
+}
