@@ -92,6 +92,138 @@ if (fs.existsSync(FRONTEND_DIST)) {
     }
     res.sendFile(path.join(FRONTEND_DIST, 'index.html'));
   });
+} else {
+  app.get('/', (_req, res) => {
+    const redisStatus = isRedisReady() ? 'Redis Connected' : 'Fallback Mode';
+    res.type('html').send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hotel Delta Dream — Backend API</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: radial-gradient(circle at top, #1e1b4b 0%, #09090b 65%);
+        color: #f4f4f5;
+      }
+      .card {
+        width: 100%;
+        max-width: 480px;
+        background: rgba(24, 24, 27, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 32px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        text-align: center;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        color: #34d399;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 20px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 8px #10b981;
+      }
+      h1 {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin-bottom: 8px;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #a1a1aa;
+        margin-bottom: 24px;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 10px;
+        background: #4f46e5;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: background 0.15s ease, transform 0.15s ease;
+      }
+      .btn-primary:hover {
+        background: #4338ca;
+        transform: translateY(-1px);
+      }
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 16px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: #d4d4d8;
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s ease;
+      }
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .meta {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 12px;
+        color: #71717a;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">
+        <span class="dot"></span>
+        <span>API Server Online &bull; ${redisStatus}</span>
+      </div>
+      <h1>Hotel Delta Dream API</h1>
+      <p>
+        Backend Property Management &amp; Channel Sync service is running.
+        Explore all REST endpoints and test requests using Swagger UI.
+      </p>
+      <div class="actions">
+        <a href="/api/docs" class="btn-primary">Open API Docs (/api/docs) &rarr;</a>
+        <a href="/api/health" class="btn-secondary">View Health Status (/api/health)</a>
+      </div>
+      <div class="meta">Hotel Delta Dream &bull; Patna, Bihar</div>
+    </main>
+  </body>
+</html>`);
+  });
 }
 
 // Structured error handler (including CORS port/origin rejections)
