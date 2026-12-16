@@ -24,6 +24,7 @@ import complaintRoutes from './routes/complaintRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
+import developerRoutes from './routes/developerRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
@@ -43,6 +44,7 @@ app.use(express.json({ limit: '1mb' }));
 
 // Rate limit & API Key / Bearer token enforcement for /api/*
 app.use('/api/auth/login', createLoginRateLimiter());
+app.use('/api/developer/login', createLoginRateLimiter());
 app.use('/api', createApiRateLimiter());
 app.use('/api', requireApiAuth);
 
@@ -81,6 +83,7 @@ app.use('/api/complaints', complaintRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/channels', channelRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/developer', developerRoutes);
 
 // Serve compiled React frontend in single-container production mode
 if (fs.existsSync(FRONTEND_DIST)) {

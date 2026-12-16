@@ -35,7 +35,7 @@ function getAllowedOrigins() {
   return new Set([...DEFAULT_ALLOWED_ORIGINS, ...fromEnv]);
 }
 
-function safeEqual(a, b) {
+export function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -162,6 +162,7 @@ export function requireApiAuth(req, res, next) {
     reqPath.startsWith('/docs/') ||
     reqPath === '/docs.json' ||
     reqPath === '/auth/login' ||
+    reqPath === '/developer/login' ||
     (req.method === 'GET' && reqPath === '/public/availability') ||
     (req.method === 'GET' && reqPath === '/settings')
   ) {
@@ -186,4 +187,19 @@ export function requireApiAuth(req, res, next) {
   return res.status(401).json({
     error: 'Unauthorized: Valid x-api-key or Bearer token required',
   });
+}
+
+export function requireDeveloperAuth(req, res, next) {
+  if (req.method === 'OPTIONS') return next();
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Developer authentication required' });
+  }
+  const token = authHeader.slice(7).trim();
+  const payload = verifyAuthToken(token);
+  if (!payload || payload.accountType !== 'developer') {
+    return res.status(403).json({ error: 'Forbidden: Developer access only' });
+  }
+  req.developer = payload;
+  return next();
 }
