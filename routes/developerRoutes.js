@@ -140,7 +140,7 @@ router.get('/redis', async (_req, res) => {
           let valuePreview = '';
           if (type === 'string') {
             const raw = await redis.get(key);
-            valuePreview = raw && raw.length > 500 ? `${raw.slice(0, 500)}…` : raw || '';
+            valuePreview = raw && raw.length > 4000 ? `${raw.slice(0, 4000)}…` : raw || '';
           } else if (type === 'hash') {
             valuePreview = JSON.stringify(await redis.hgetall(key));
           } else if (type === 'list') {
@@ -202,14 +202,21 @@ router.get('/tables/:table', async (req, res) => {
     const db = await getDb();
     const columns = queryAll(db, `PRAGMA table_info(${table})`).map((c) => ({
       name: c.name,
-      type: c.type,
+      type: c.type || 'TEXT',
       pk: Boolean(c.pk),
+      notnull: Boolean(c.notnull),
     }));
+    const countRow = queryOne(db, `SELECT COUNT(*) AS count FROM ${table}`);
     const rows = queryAll(
       db,
-      `SELECT rowid AS _rowid, * FROM ${table} ORDER BY rowid DESC LIMIT 250`
+      `SELECT rowid AS _rowid, * FROM ${table} ORDER BY rowid DESC LIMIT 1000`
     );
-    res.json({ table, columns, rows });
+    res.json({
+      table,
+      totalCount: Number(countRow?.count || rows.length),
+      columns,
+      rows,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
