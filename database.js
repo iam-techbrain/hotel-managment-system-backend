@@ -383,7 +383,51 @@ export function queryOne(db, sql, params = []) {
   return rows[0] || null;
 }
 
+let transactionDepth = 0;
+
 export function runQuery(db, sql, params = []) {
   db.run(sql, params);
-  saveDatabase();
+  if (transactionDepth === 0) {
+    saveDatabase();
+  }
+}
+
+export async function withTransaction(fn) {
+  const db = await getDb();
+  const isOuter = transactionDepth === 0;
+  if (isOuter) {
+    db.run('BEGIN TRANSACTION');
+  }
+  transactionDepth += 1;
+  try {
+    const result = await fn(db);
+    transactionDepth -= 1;
+    if (isOuter) {
+      db.run('COMMIT');
+      saveDatabase();
+    }
+    return result;
+  } catch (err) {
+    transactionDepth = Math.max(0, transactionDepth - 1);
+    if (isOuter) {
+      try {
+        db.run('ROLLBACK');
+      } catch {
+        // Ignore rollback error if transaction was not active
+      }
+    }
+    throw err;
+  }
+}
+
+export function closeDatabase() {
+  if (dbInstance) {
+    try {
+      saveDatabase();
+      dbInstance.close();
+    } catch {
+      // Ignore close errors during shutdown
+    }
+    dbInstance = null;
+  }
 }

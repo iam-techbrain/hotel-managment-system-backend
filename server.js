@@ -4,8 +4,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
-import { getDb } from './database.js';
-import { getRedisClient, isRedisReady } from './lib/redis.js';
+import { getDb, closeDatabase } from './database.js';
+import { getRedisClient, isRedisReady, closeRedis } from './lib/redis.js';
 import {
   createHelmetMiddleware,
   createCorsMiddleware,
@@ -235,9 +235,42 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: err.message || 'Internal Server Error' });
 });
 
+let httpServer = null;
+let isShuttingDown = false;
+
+async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`\nReceived ${signal}. Gracefully shutting down...`);
+
+  const forceExitTimer = setTimeout(() => {
+    console.error('Graceful shutdown timed out; forcing exit.');
+    process.exit(1);
+  }, 25000);
+  forceExitTimer.unref();
+
+  try {
+    if (httpServer) {
+      await new Promise((resolve) => {
+        httpServer.close(() => resolve());
+      });
+    }
+    closeDatabase();
+    await closeRedis();
+    console.log('HTTP server, SQLite DB, and Redis closed cleanly.');
+    process.exit(0);
+  } catch (err) {
+    console.error('Error during graceful shutdown:', err);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
 async function startServer() {
   await getDb();
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Hotel Delta Dream server running on http://localhost:${PORT}`);
     console.log(`Swagger API Docs available at http://localhost:${PORT}/api/docs`);
   });
