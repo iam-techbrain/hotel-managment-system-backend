@@ -1,4 +1,12 @@
-import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  generateSequentialId,
+  generateUuid,
+  assertTableUnlocked,
+} from '../database.js';
 import {
   findActiveBookingIdForRoom,
   syncBookingServices,
@@ -27,6 +35,7 @@ function mapOrder(row) {
   }
   return {
     id: row.id,
+    uuid: row.uuid || '',
     bookingId: row.booking_id || '',
     orderFor: row.order_for,
     roomNumber: row.room_number,
@@ -38,30 +47,43 @@ function mapOrder(row) {
     orderDate: row.order_date || '',
     orderTime: row.order_time,
     notes: row.notes,
+    paymentMode: row.payment_mode || 'Cash',
+    transactionId: row.transaction_id || '',
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || '',
   };
 }
 
 export async function listMenuItems() {
   const db = await getDb();
-  const rows = queryAll(db, 'SELECT * FROM menu_items ORDER BY category ASC, name ASC');
+  const rows = queryAll(
+    db,
+    'SELECT * FROM menu_items WHERE COALESCE(is_deleted, 0) = 0 ORDER BY category ASC, name ASC'
+  );
   return rows.map(mapMenuItem);
 }
 
 export async function createMenuItem(data) {
+  await assertTableUnlocked('menu_items');
   const db = await getDb();
-  const id = data.id || generateUid('MENU');
+  const id = data.id || generateSequentialId(db, 'menu_items', 'MENU');
+  const uuid = generateUuid();
+  const nowIso = new Date().toISOString();
   runQuery(
     db,
-    `INSERT INTO menu_items (id, name, category, price, diet_type, available, prep_time)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO menu_items (id, uuid, name, category, price, diet_type, available, prep_time, created_at, updated_at, is_deleted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
+      uuid,
       data.name,
       data.category || 'Main Course',
       Number(data.price) || 0,
       data.dietType || 'Veg',
       data.available === false ? 0 : 1,
       data.prepTime || '15 min',
+      nowIso,
+      nowIso,
     ]
   );
   return mapMenuItem(queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]));
@@ -84,14 +106,17 @@ export async function listRestaurantOrders() {
   const db = await getDb();
   const rows = queryAll(
     db,
-    'SELECT * FROM restaurant_orders ORDER BY rowid DESC'
+    'SELECT * FROM restaurant_orders WHERE COALESCE(is_deleted, 0) = 0 ORDER BY rowid DESC'
   );
   return rows.map(mapOrder);
 }
 
 export async function createRestaurantOrder(data) {
+  await assertTableUnlocked('restaurant_orders');
   const db = await getDb();
-  const id = data.id || generateUid('ORD');
+  const id = data.id || generateSequentialId(db, 'restaurant_orders', 'ORD');
+  const uuid = generateUuid();
+  const nowIso = new Date().toISOString();
   const items = Array.isArray(data.items) ? data.items : [];
   const totalAmount =
     Number(data.totalAmount) ||
@@ -106,11 +131,13 @@ export async function createRestaurantOrder(data) {
   runQuery(
     db,
     `INSERT INTO restaurant_orders (
-      id, booking_id, order_for, room_number, guest_name, items,
-      total_amount, payment_status, status, order_date, order_time, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, uuid, booking_id, order_for, room_number, guest_name, items,
+      total_amount, payment_status, status, order_date, order_time, notes,
+      payment_mode, transaction_id, created_at, updated_at, is_deleted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
+      uuid,
       bookingId,
       data.orderFor,
       data.roomNumber || '',
@@ -126,6 +153,10 @@ export async function createRestaurantOrder(data) {
           minute: '2-digit',
         }),
       data.notes || '',
+      data.paymentMode || 'Cash',
+      data.transactionId || '',
+      nowIso,
+      nowIso,
     ]
   );
   if (bookingId) await syncBookingServices(bookingId);
@@ -134,7 +165,13 @@ export async function createRestaurantOrder(data) {
   );
 }
 
-export async function updateRestaurantOrderStatus(id, status, paymentStatus) {
+export async function updateRestaurantOrderStatus(
+  id,
+  status,
+  paymentStatus,
+  paymentMode,
+  transactionId
+) {
   const db = await getDb();
   const existing = queryOne(
     db,
@@ -145,10 +182,16 @@ export async function updateRestaurantOrderStatus(id, status, paymentStatus) {
 
   const nextStatus = status || existing.status;
   const nextPayment = paymentStatus || existing.payment_status;
+  const nextMode =
+    paymentMode !== undefined ? paymentMode : existing.payment_mode || 'Cash';
+  const nextTxn =
+    transactionId !== undefined
+      ? transactionId
+      : existing.transaction_id || '';
   runQuery(
     db,
-    'UPDATE restaurant_orders SET status = ?, payment_status = ? WHERE id = ?',
-    [nextStatus, nextPayment, id]
+    'UPDATE restaurant_orders SET status = ?, payment_status = ?, payment_mode = ?, transaction_id = ? WHERE id = ?',
+    [nextStatus, nextPayment, nextMode, nextTxn, id]
   );
   if (existing.booking_id) await syncBookingServices(existing.booking_id);
   return mapOrder(
@@ -180,10 +223,16 @@ export async function updateMenuItem(id, patch) {
 }
 
 export async function deleteMenuItem(id) {
+  await assertTableUnlocked('menu_items');
   const db = await getDb();
   const existing = queryOne(db, 'SELECT * FROM menu_items WHERE id = ?', [id]);
   if (!existing) return null;
-  runQuery(db, 'DELETE FROM menu_items WHERE id = ?', [id]);
+  const nowIso = new Date().toISOString();
+  runQuery(
+    db,
+    'UPDATE menu_items SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ?',
+    [nowIso, nowIso, id]
+  );
   return { deleted: true, id };
 }
 
@@ -196,7 +245,7 @@ export async function updateRestaurantOrder(id, patch) {
     db,
     `UPDATE restaurant_orders
      SET order_for = ?, room_number = ?, guest_name = ?, total_amount = ?,
-         payment_status = ?, status = ?, notes = ?
+         payment_status = ?, status = ?, notes = ?, payment_mode = ?, transaction_id = ?
      WHERE id = ?`,
     [
       patch.orderFor !== undefined ? patch.orderFor : existing.order_for,
@@ -210,6 +259,8 @@ export async function updateRestaurantOrder(id, patch) {
         : existing.payment_status,
       patch.status !== undefined ? patch.status : existing.status,
       patch.notes !== undefined ? patch.notes : existing.notes,
+      patch.paymentMode !== undefined ? patch.paymentMode : (existing.payment_mode || 'Cash'),
+      patch.transactionId !== undefined ? patch.transactionId : (existing.transaction_id || ''),
       id,
     ]
   );
@@ -217,6 +268,7 @@ export async function updateRestaurantOrder(id, patch) {
 }
 
 export async function deleteRestaurantOrder(id) {
+  await assertTableUnlocked('restaurant_orders');
   const db = await getDb();
   const existing = queryOne(
     db,
@@ -224,7 +276,12 @@ export async function deleteRestaurantOrder(id) {
     [id]
   );
   if (!existing) return null;
-  runQuery(db, 'DELETE FROM restaurant_orders WHERE id = ?', [id]);
+  const nowIso = new Date().toISOString();
+  runQuery(
+    db,
+    'UPDATE restaurant_orders SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ?',
+    [nowIso, nowIso, id]
+  );
   if (existing.booking_id) await syncBookingServices(existing.booking_id);
   return { deleted: true, id };
 }

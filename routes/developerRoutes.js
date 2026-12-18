@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  getLockedTables,
+  setTableLocked,
+} from '../database.js';
 import { getRedisClient, isRedisReady, delCache } from '../lib/redis.js';
 import {
   safeEqual,
@@ -20,6 +27,8 @@ const ALLOWED_TABLES = [
   'complaints',
   'feedbacks',
   'channels',
+  'store_items',
+  'group_payments',
   'app_settings',
 ];
 
@@ -99,6 +108,7 @@ router.get('/overview', async (_req, res) => {
       }
     }
 
+    const lockedTables = await getLockedTables();
     const mem = process.memoryUsage();
     res.json({
       server: {
@@ -114,6 +124,7 @@ router.get('/overview', async (_req, res) => {
         usedMemory,
       },
       tables,
+      lockedTables,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -299,6 +310,41 @@ router.delete('/tables/:table/:rowid', async (req, res) => {
     runQuery(db, `DELETE FROM ${table} WHERE rowid = ?`, [rowIdNum]);
     await delCache('cache:rooms', 'cache:settings', 'cache:channels');
     res.json({ deleted: true, table, rowid: rowIdNum });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/tables/:table/lock', async (req, res) => {
+  try {
+    const { table } = req.params;
+    if (!assertValidTable(table)) {
+      return res.status(400).json({ error: 'Invalid table name' });
+    }
+    const { locked } = req.body || {};
+    const lockedTables = await setTableLocked(table, Boolean(locked));
+    res.json({ table, locked: Boolean(locked), lockedTables });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/tables/:table/format', async (req, res) => {
+  try {
+    const { table } = req.params;
+    if (!assertValidTable(table)) {
+      return res.status(400).json({ error: 'Invalid table name' });
+    }
+    const db = await getDb();
+    runQuery(db, `DELETE FROM ${table}`);
+    await delCache(
+      'cache:rooms',
+      'cache:settings',
+      'cache:channels',
+      'cache:public_availability',
+      'cache:menu'
+    );
+    res.json({ formatted: true, table });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

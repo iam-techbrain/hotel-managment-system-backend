@@ -4,9 +4,38 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import initSqlJs from 'sql.js';
 
+export function generateUuid() {
+  return crypto.randomUUID();
+}
+
 export function generateUid(prefix = '') {
   const shortUuid = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
   return prefix ? `${prefix}-${shortUuid}` : crypto.randomUUID();
+}
+
+export function formatDateDDMMYYYY(dateInput = null) {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const dd = String(safe.getDate()).padStart(2, '0');
+  const mm = String(safe.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(safe.getFullYear());
+  return `${dd}${mm}${yyyy}`;
+}
+
+export function generateSequentialId(db, table, prefix, col = 'id', dateInput = null) {
+  const datePart = formatDateDDMMYYYY(dateInput);
+  const countSql =
+    col === 'group_id'
+      ? `SELECT COUNT(DISTINCT group_id) AS cnt FROM ${table} WHERE group_id LIKE ?`
+      : `SELECT COUNT(*) AS cnt FROM ${table} WHERE ${col} LIKE ?`;
+  const row = queryOne(db, countSql, [`${prefix}-%`]);
+  let seq = Number(row?.cnt || 0);
+  let candidate = `${prefix}-${datePart}-${String(seq).padStart(4, '0')}`;
+  while (queryOne(db, `SELECT ${col} FROM ${table} WHERE ${col} = ? LIMIT 1`, [candidate])) {
+    seq += 1;
+    candidate = `${prefix}-${datePart}-${String(seq).padStart(4, '0')}`;
+  }
+  return candidate;
 }
 
 export function normalizeRoleSlug(role) {
@@ -145,7 +174,9 @@ export async function getDb() {
       dispatch_time TEXT NOT NULL,
       trip_date TEXT NOT NULL,
       status TEXT NOT NULL,
-      notes TEXT DEFAULT ''
+      notes TEXT DEFAULT '',
+      is_free INTEGER NOT NULL DEFAULT 1,
+      amount INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS menu_items (
@@ -215,6 +246,32 @@ export async function getDb() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS store_items (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'General Store',
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      min_stock REAL NOT NULL DEFAULT 5,
+      unit_price REAL NOT NULL DEFAULT 0,
+      location TEXT DEFAULT '',
+      supplier TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS group_payments (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      group_name TEXT DEFAULT '',
+      amount REAL NOT NULL DEFAULT 0,
+      payment_mode TEXT NOT NULL DEFAULT 'Cash',
+      transaction_id TEXT DEFAULT '',
+      payment_date TEXT NOT NULL,
+      note TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   const alterStatements = [
@@ -228,18 +285,49 @@ export async function getDb() {
     "ALTER TABLE bookings ADD COLUMN driver_services_json TEXT NOT NULL DEFAULT '[]'",
     "ALTER TABLE bookings ADD COLUMN has_canteen INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE bookings ADD COLUMN canteen_orders_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE bookings ADD COLUMN group_id TEXT DEFAULT ''",
+    "ALTER TABLE bookings ADD COLUMN group_name TEXT DEFAULT ''",
+    "ALTER TABLE bookings ADD COLUMN payment_mode TEXT DEFAULT 'Cash'",
+    "ALTER TABLE bookings ADD COLUMN transaction_id TEXT DEFAULT ''",
+    "ALTER TABLE bookings ADD COLUMN advance_amount REAL NOT NULL DEFAULT 0",
     "ALTER TABLE driver_trips ADD COLUMN booking_id TEXT DEFAULT ''",
+    "ALTER TABLE driver_trips ADD COLUMN is_free INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE driver_trips ADD COLUMN amount INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE driver_trips ADD COLUMN payment_mode TEXT DEFAULT 'Cash'",
+    "ALTER TABLE driver_trips ADD COLUMN transaction_id TEXT DEFAULT ''",
     "ALTER TABLE restaurant_orders ADD COLUMN booking_id TEXT DEFAULT ''",
     "ALTER TABLE restaurant_orders ADD COLUMN order_date TEXT DEFAULT ''",
+    "ALTER TABLE restaurant_orders ADD COLUMN payment_mode TEXT DEFAULT 'Cash'",
+    "ALTER TABLE restaurant_orders ADD COLUMN transaction_id TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'staff'",
+    ...['rooms', 'bookings', 'users', 'staff_attendance', 'driver_trips', 'menu_items', 'restaurant_orders', 'complaints', 'feedbacks', 'channels', 'store_items', 'group_payments'].flatMap((tbl) => [
+      `ALTER TABLE ${tbl} ADD COLUMN uuid TEXT DEFAULT ''`,
+      `ALTER TABLE ${tbl} ADD COLUMN created_at TEXT DEFAULT ''`,
+      `ALTER TABLE ${tbl} ADD COLUMN updated_at TEXT DEFAULT ''`,
+      `ALTER TABLE ${tbl} ADD COLUMN deleted_at TEXT DEFAULT ''`,
+      `ALTER TABLE ${tbl} ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0`,
+    ]),
   ];
   for (const sql of alterStatements) {
     try {
       dbInstance.run(sql);
     } catch {
       // Column already exists
+    }
+  }
+
+  // Backfill missing uuid / created_at on existing rows
+  const nowIso = new Date().toISOString();
+  for (const tbl of ['rooms', 'bookings', 'users', 'staff_attendance', 'driver_trips', 'menu_items', 'restaurant_orders', 'complaints', 'feedbacks', 'channels', 'store_items', 'group_payments']) {
+    try {
+      const missingUuid = queryAll(dbInstance, `SELECT rowid AS _rid FROM ${tbl} WHERE uuid IS NULL OR uuid = ''`);
+      for (const r of missingUuid) {
+        dbInstance.run(`UPDATE ${tbl} SET uuid = ?, created_at = CASE WHEN created_at IS NULL OR created_at = '' THEN ? ELSE created_at END, updated_at = CASE WHEN updated_at IS NULL OR updated_at = '' THEN ? ELSE updated_at END WHERE rowid = ?`, [crypto.randomUUID(), nowIso, nowIso, r._rid]);
+      }
+    } catch {
+      // Ignore backfill errors
     }
   }
 
@@ -416,6 +504,54 @@ export async function withTransaction(fn) {
         // Ignore rollback error if transaction was not active
       }
     }
+    throw err;
+  }
+}
+
+export async function getLockedTables() {
+  const db = await getDb();
+  const row = queryOne(db, 'SELECT value FROM app_settings WHERE key = ?', [
+    'locked_tables',
+  ]);
+  if (!row?.value) return [];
+  try {
+    const parsed = JSON.parse(row.value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function setTableLocked(tableName, locked) {
+  const db = await getDb();
+  const current = await getLockedTables();
+  const next = locked
+    ? Array.from(new Set([...current, tableName]))
+    : current.filter((t) => t !== tableName);
+  const exists = queryOne(db, 'SELECT key FROM app_settings WHERE key = ?', [
+    'locked_tables',
+  ]);
+  if (exists) {
+    runQuery(db, 'UPDATE app_settings SET value = ? WHERE key = ?', [
+      JSON.stringify(next),
+      'locked_tables',
+    ]);
+  } else {
+    runQuery(db, 'INSERT INTO app_settings (key, value) VALUES (?, ?)', [
+      'locked_tables',
+      JSON.stringify(next),
+    ]);
+  }
+  return next;
+}
+
+export async function assertTableUnlocked(tableName) {
+  const locked = await getLockedTables();
+  if (locked.includes(tableName)) {
+    const err = new Error(
+      `Table "${tableName}" is currently locked by Developer.`
+    );
+    err.status = 423;
     throw err;
   }
 }

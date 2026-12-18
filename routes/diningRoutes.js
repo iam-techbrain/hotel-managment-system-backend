@@ -107,11 +107,13 @@ router.post('/orders', async (req, res) => {
 
 router.patch('/orders/:id/status', async (req, res) => {
   try {
-    const { status, paymentStatus } = req.body;
+    const { status, paymentStatus, paymentMode, transactionId } = req.body;
     const updated = await updateRestaurantOrderStatus(
       req.params.id,
       status,
-      paymentStatus
+      paymentStatus,
+      paymentMode,
+      transactionId
     );
     if (!updated) {
       return res.status(404).json({ error: 'Order not found' });

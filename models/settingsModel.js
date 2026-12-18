@@ -12,12 +12,13 @@ export async function getPmsSettings() {
 
 export async function savePmsSettings(payload = {}) {
   const db = await getDb();
+  const { storeItems: _ignoredStoreItems, ...cleanPayload } = payload || {};
   const existing = queryOne(
     db,
     'SELECT key FROM app_settings WHERE key = ?',
     [SETTINGS_KEY]
   );
-  const jsonVal = JSON.stringify(payload);
+  const jsonVal = JSON.stringify(cleanPayload);
   if (existing) {
     runQuery(db, 'UPDATE app_settings SET value = ? WHERE key = ?', [
       jsonVal,

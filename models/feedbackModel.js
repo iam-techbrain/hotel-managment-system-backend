@@ -1,9 +1,18 @@
-import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  generateSequentialId,
+  generateUuid,
+  assertTableUnlocked,
+} from '../database.js';
 
 function mapFeedback(row) {
   if (!row) return null;
   return {
     id: row.id,
+    uuid: row.uuid || '',
     guestName: row.guest_name,
     roomNumber: row.room_number,
     rating: row.rating,
@@ -14,29 +23,38 @@ function mapFeedback(row) {
     comment: row.comment,
     submittedDate: row.submitted_date,
     status: row.status,
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || '',
   };
 }
 
 export async function listFeedbacks() {
   const db = await getDb();
-  const rows = queryAll(db, 'SELECT * FROM feedbacks ORDER BY rowid DESC');
+  const rows = queryAll(
+    db,
+    'SELECT * FROM feedbacks WHERE COALESCE(is_deleted, 0) = 0 ORDER BY rowid DESC'
+  );
   return rows.map(mapFeedback);
 }
 
 export async function createFeedback(data) {
+  await assertTableUnlocked('feedbacks');
   const db = await getDb();
-  const id = data.id || generateUid('FDB');
+  const id = data.id || generateSequentialId(db, 'feedbacks', 'FDB');
+  const uuid = generateUuid();
+  const nowIso = new Date().toISOString();
   const rating = Math.min(5, Math.max(1, Number(data.rating) || 5));
 
   runQuery(
     db,
     `INSERT INTO feedbacks (
-      id, guest_name, room_number, rating, cleanliness_rating,
+      id, uuid, guest_name, room_number, rating, cleanliness_rating,
       staff_rating, dining_rating, highlight_tag, comment,
-      submitted_date, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      submitted_date, status, created_at, updated_at, is_deleted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
+      uuid,
       data.guestName,
       data.roomNumber,
       rating,
@@ -45,8 +63,10 @@ export async function createFeedback(data) {
       Number(data.diningRating) || rating,
       data.highlightTag || 'Overall Stay',
       data.comment,
-      data.submittedDate || '2026-12-04',
+      data.submittedDate || nowIso.slice(0, 10),
       data.status || 'New',
+      nowIso,
+      nowIso,
     ]
   );
   return mapFeedback(queryOne(db, 'SELECT * FROM feedbacks WHERE id = ?', [id]));

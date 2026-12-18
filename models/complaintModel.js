@@ -1,9 +1,18 @@
-import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  generateSequentialId,
+  generateUuid,
+  assertTableUnlocked,
+} from '../database.js';
 
 function mapComplaint(row) {
   if (!row) return null;
   return {
     id: row.id,
+    uuid: row.uuid || '',
     roomNumber: row.room_number,
     guestName: row.guest_name,
     category: row.category,
@@ -12,22 +21,29 @@ function mapComplaint(row) {
     assignedTo: row.assigned_to,
     status: row.status,
     createdAt: row.created_at,
+    updatedAt: row.updated_at || '',
     resolutionNote: row.resolution_note,
   };
 }
 
 export async function listComplaints() {
   const db = await getDb();
-  const rows = queryAll(db, 'SELECT * FROM complaints ORDER BY rowid DESC');
+  const rows = queryAll(
+    db,
+    'SELECT * FROM complaints WHERE COALESCE(is_deleted, 0) = 0 ORDER BY rowid DESC'
+  );
   return rows.map(mapComplaint);
 }
 
 export async function createComplaint(data) {
+  await assertTableUnlocked('complaints');
   const db = await getDb();
-  const id = data.id || generateUid('CMP');
+  const id = data.id || generateSequentialId(db, 'complaints', 'CMP');
+  const uuid = generateUuid();
+  const nowIso = new Date().toISOString();
   const nowStr =
     data.createdAt ||
-    `2026-12-04 ${new Date().toLocaleTimeString('en-IN', {
+    `${nowIso.slice(0, 10)} ${new Date().toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
     })}`;
@@ -35,11 +51,12 @@ export async function createComplaint(data) {
   runQuery(
     db,
     `INSERT INTO complaints (
-      id, room_number, guest_name, category, priority,
-      description, assigned_to, status, created_at, resolution_note
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, uuid, room_number, guest_name, category, priority,
+      description, assigned_to, status, created_at, updated_at, resolution_note, is_deleted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
+      uuid,
       data.roomNumber,
       data.guestName,
       data.category || 'Housekeeping',
@@ -48,6 +65,7 @@ export async function createComplaint(data) {
       data.assignedTo || '',
       data.status || 'Open',
       nowStr,
+      nowIso,
       data.resolutionNote || '',
     ]
   );

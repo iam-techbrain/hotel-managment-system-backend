@@ -1,4 +1,12 @@
-import { getDb, queryAll, queryOne, runQuery, generateUid } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  generateSequentialId,
+  generateUuid,
+  assertTableUnlocked,
+} from '../database.js';
 
 function parseGuestDetails(raw) {
   try {
@@ -15,6 +23,7 @@ function mapBooking(row) {
     row.booking_kind || (row.room_number === '101' || row.room_type === 'Hall' ? 'hall' : 'room');
   return {
     id: row.id,
+    uuid: row.uuid || '',
     guestName: row.guest_name,
     phone: row.phone,
     email: row.email,
@@ -42,6 +51,13 @@ function mapBooking(row) {
     driverServices: parseGuestDetails(row.driver_services_json),
     hasCanteen: Boolean(row.has_canteen),
     canteenOrders: parseGuestDetails(row.canteen_orders_json),
+    groupId: row.group_id || '',
+    groupName: row.group_name || '',
+    paymentMode: row.payment_mode || 'Cash',
+    transactionId: row.transaction_id || '',
+    advanceAmount: Number(row.advance_amount || 0),
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || '',
     notes: row.notes,
   };
 }
@@ -77,6 +93,8 @@ export async function syncBookingServices(bookingId) {
     tripDate: t.trip_date,
     dispatchTime: t.dispatch_time,
     status: t.status,
+    isFree: t.is_free === undefined ? true : Boolean(t.is_free),
+    amount: Number(t.amount || 0),
   }));
 
   const orders = queryAll(
@@ -119,34 +137,49 @@ export async function syncBookingServices(bookingId) {
 
 export async function listBookings() {
   const db = await getDb();
-  const rows = queryAll(db, 'SELECT * FROM bookings ORDER BY check_in DESC, rowid DESC');
+  const rows = queryAll(
+    db,
+    'SELECT * FROM bookings WHERE COALESCE(is_deleted, 0) = 0 ORDER BY check_in DESC, rowid DESC'
+  );
   return rows.map(mapBooking);
 }
 
 export async function getBookingById(id) {
   const db = await getDb();
-  return mapBooking(queryOne(db, 'SELECT * FROM bookings WHERE id = ?', [id]));
+  return mapBooking(
+    queryOne(
+      db,
+      'SELECT * FROM bookings WHERE id = ? AND COALESCE(is_deleted, 0) = 0',
+      [id]
+    )
+  );
 }
 
 export async function createBooking(payload) {
+  await assertTableUnlocked('bookings');
   const db = await getDb();
   const isHall =
     payload.bookingKind === 'hall' ||
     payload.roomNumber === '101' ||
     payload.roomType === 'Hall';
-  const id = payload.id || generateUid(isHall ? 'HALL' : 'WLK');
+  const prefix = isHall ? 'HALL' : 'WLK';
+  const id = payload.id || generateSequentialId(db, 'bookings', prefix);
+  const uuid = generateUuid();
+  const nowIso = new Date().toISOString();
 
   runQuery(
     db,
     `INSERT INTO bookings (
-      id, guest_name, phone, email, channel, source_label,
+      id, uuid, guest_name, phone, email, channel, source_label,
       room_number, room_type, booking_kind, event_name, event_type, time_slot,
       check_in, check_out, check_in_time, check_out_time, nights,
       guests_count, guest_details, base_amount, concession, amount,
-      payment_status, status, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      payment_status, status, group_id, group_name, payment_mode, transaction_id,
+      advance_amount, created_at, updated_at, is_deleted, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
     [
       id,
+      uuid,
       payload.guestName,
       payload.phone,
       payload.email || '',
@@ -170,6 +203,13 @@ export async function createBooking(payload) {
       Number(payload.amount) || 0,
       payload.paymentStatus || 'Paid',
       payload.status || (isHall ? 'Confirmed' : 'Checked-In'),
+      payload.groupId || '',
+      payload.groupName || '',
+      payload.paymentMode || 'Cash',
+      payload.transactionId || '',
+      Number(payload.advanceAmount) || 0,
+      nowIso,
+      nowIso,
       payload.notes || '',
     ]
   );
@@ -184,11 +224,13 @@ export async function updateBookingFields(id, fields) {
 
   const status = fields.status ?? existing.status;
   const paymentStatus = fields.paymentStatus ?? existing.paymentStatus;
+  const paymentMode = fields.paymentMode ?? existing.paymentMode ?? 'Cash';
+  const transactionId = fields.transactionId ?? existing.transactionId ?? '';
 
   runQuery(
     db,
-    'UPDATE bookings SET status = ?, payment_status = ? WHERE id = ?',
-    [status, paymentStatus, id]
+    'UPDATE bookings SET status = ?, payment_status = ?, payment_mode = ?, transaction_id = ? WHERE id = ?',
+    [status, paymentStatus, paymentMode, transactionId, id]
   );
 
   return getBookingById(id);
@@ -206,7 +248,8 @@ export async function updateBooking(id, patch) {
          room_number = ?, room_type = ?, check_in = ?, check_out = ?,
          nights = ?, guests_count = ?, base_amount = ?, concession = ?,
          amount = ?, payment_status = ?, status = ?,
-         event_name = ?, event_type = ?, time_slot = ?, notes = ?
+         event_name = ?, event_type = ?, time_slot = ?,
+         payment_mode = ?, transaction_id = ?, notes = ?
      WHERE id = ?`,
     [
       patch.guestName !== undefined ? patch.guestName : existing.guestName,
@@ -235,6 +278,12 @@ export async function updateBooking(id, patch) {
       patch.eventName !== undefined ? patch.eventName : existing.eventName,
       patch.eventType !== undefined ? patch.eventType : existing.eventType,
       patch.timeSlot !== undefined ? patch.timeSlot : existing.timeSlot,
+      patch.paymentMode !== undefined
+        ? patch.paymentMode
+        : existing.paymentMode || 'Cash',
+      patch.transactionId !== undefined
+        ? patch.transactionId
+        : existing.transactionId || '',
       patch.notes !== undefined ? patch.notes : existing.notes,
       id,
     ]
@@ -244,18 +293,19 @@ export async function updateBooking(id, patch) {
 }
 
 export async function deleteBooking(id) {
+  await assertTableUnlocked('bookings');
   const db = await getDb();
   const existing = await getBookingById(id);
   if (!existing) return null;
 
   const tripCount = queryOne(
     db,
-    'SELECT COUNT(*) as cnt FROM driver_trips WHERE booking_id = ?',
+    'SELECT COUNT(*) as cnt FROM driver_trips WHERE booking_id = ? AND COALESCE(is_deleted, 0) = 0',
     [id]
   );
   const orderCount = queryOne(
     db,
-    'SELECT COUNT(*) as cnt FROM restaurant_orders WHERE booking_id = ?',
+    'SELECT COUNT(*) as cnt FROM restaurant_orders WHERE booking_id = ? AND COALESCE(is_deleted, 0) = 0',
     [id]
   );
 
@@ -272,6 +322,96 @@ export async function deleteBooking(id) {
     throw err;
   }
 
-  runQuery(db, 'DELETE FROM bookings WHERE id = ?', [id]);
+  const nowIso = new Date().toISOString();
+  runQuery(
+    db,
+    'UPDATE bookings SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ?',
+    [nowIso, nowIso, id]
+  );
   return existing;
+}
+
+function mapGroupPayment(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    groupId: row.group_id,
+    groupName: row.group_name || '',
+    amount: Number(row.amount || 0),
+    paymentMode: row.payment_mode || 'Cash',
+    transactionId: row.transaction_id || '',
+    paymentDate: row.payment_date || '',
+    note: row.note || '',
+    createdAt: row.created_at || '',
+  };
+}
+
+export async function listGroupPayments(groupId = '') {
+  const db = await getDb();
+  const rows = groupId
+    ? queryAll(
+        db,
+        'SELECT * FROM group_payments WHERE group_id = ? ORDER BY rowid DESC',
+        [groupId]
+      )
+    : queryAll(db, 'SELECT * FROM group_payments ORDER BY rowid DESC');
+  return rows.map(mapGroupPayment);
+}
+
+export async function addGroupPayment(payload) {
+  await assertTableUnlocked('group_payments');
+  const db = await getDb();
+  const id = payload.id || generateSequentialId(db, 'group_payments', 'GPAY');
+  const uuid = generateUuid();
+  const createdAt = new Date().toISOString();
+  const paymentDate = payload.paymentDate || createdAt.slice(0, 10);
+
+  runQuery(
+    db,
+    `INSERT INTO group_payments (
+      id, uuid, group_id, group_name, amount, payment_mode,
+      transaction_id, payment_date, note, created_at, updated_at, is_deleted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    [
+      id,
+      uuid,
+      payload.groupId,
+      payload.groupName || '',
+      Math.max(0, Number(payload.amount) || 0),
+      payload.paymentMode || 'Cash',
+      payload.transactionId || '',
+      paymentDate,
+      payload.note || '',
+      createdAt,
+      createdAt,
+    ]
+  );
+
+  return mapGroupPayment(
+    queryOne(db, 'SELECT * FROM group_payments WHERE id = ?', [id])
+  );
+}
+
+export async function checkRoomOverlap(roomNumber, checkIn, checkOut) {
+  const db = await getDb();
+  const existing = queryAll(
+    db,
+    `SELECT id, guest_name, check_in, check_out FROM bookings
+     WHERE room_number = ?
+       AND status IN ('Confirmed', 'Checked-In')
+       AND check_in < ?
+       AND check_out > ?`,
+    [String(roomNumber), checkOut, checkIn]
+  );
+  return existing;
+}
+
+export async function listBookingsByGroupId(groupId) {
+  const db = await getDb();
+  const rows = queryAll(
+    db,
+    'SELECT * FROM bookings WHERE group_id = ? ORDER BY room_number ASC',
+    [groupId]
+  );
+  return rows.map(mapBooking);
 }
