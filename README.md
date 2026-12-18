@@ -2,7 +2,7 @@
 
 A full-stack Property Management System (PMS) and OTA Channel Manager built with React, Vite, Tailwind CSS v4, official `shadcn/ui`, Node.js/Express, and SQLite. Runs as a unified single-container monorepo where the Express backend serves both the REST API and the compiled React frontend on a single port (`5000`, mapped to `5001` in Docker).
 
-## Tech Stack
+## Tech Stack 
 
 - **Frontend:** React 18, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), official `shadcn/ui` (Radix UI, CVA, Sonner toasts), `next-themes`, `lucide-react`, `recharts`
 - **Backend:** Node.js, Express 4, SQLite (`sql.js` persisted to `backend/data/hotel.db`), OpenAPI/Swagger JSON
