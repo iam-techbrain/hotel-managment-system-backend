@@ -1,15 +1,43 @@
-import { getDb, queryAll, queryOne, runQuery } from '../database.js';
+import {
+  getDb,
+  queryAll,
+  queryOne,
+  runQuery,
+  generateUuid,
+  assertTableUnlocked,
+} from '../database.js';
+
+const DEFAULT_ROOM_AMENITIES = [
+  'AC',
+  'TV',
+  'Fridge',
+  'Kettle',
+  'Locker',
+  'Wardrobe',
+];
+
+function parseAmenities(raw) {
+  if (!raw) return [...DEFAULT_ROOM_AMENITIES];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [...DEFAULT_ROOM_AMENITIES];
+  } catch {
+    return [...DEFAULT_ROOM_AMENITIES];
+  }
+}
 
 function mapRoom(row) {
   if (!row) return null;
   return {
     id: row.id,
+    code: row.code || `RM-${row.number}`,
     number: row.number,
     floor: row.floor,
     type: row.type,
     pricePerNight: row.price_per_night,
     status: row.status,
     housekeepingNote: row.housekeeping_note,
+    amenities: parseAmenities(row.amenities_json),
   };
 }
 
@@ -25,6 +53,7 @@ export async function getRoomByNumber(number) {
 }
 
 export async function createRoom(data) {
+  await assertTableUnlocked('rooms');
   const db = await getDb();
   const number = String(data.number || '').trim();
   const existing = await getRoomByNumber(number);
@@ -34,18 +63,27 @@ export async function createRoom(data) {
     throw err;
   }
 
+  const nowIso = new Date().toISOString();
+  const amenities = Array.isArray(data.amenities)
+    ? data.amenities
+    : [...DEFAULT_ROOM_AMENITIES];
+
   runQuery(
     db,
-    `INSERT INTO rooms (id, number, floor, type, price_per_night, status, housekeeping_note)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO rooms (id, code, number, floor, type, price_per_night, status, housekeeping_note, amenities_json, created_at, updated_at, is_deleted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
-      number,
+      generateUuid(),
+      `RM-${number}`,
       number,
       String(data.floor || '').trim(),
       String(data.type || 'Deluxe').trim(),
       Number(data.pricePerNight) || 1000,
       data.status || 'Available',
       String(data.housekeepingNote || '').trim(),
+      JSON.stringify(amenities),
+      nowIso,
+      nowIso,
     ]
   );
 
@@ -72,14 +110,19 @@ export async function updateRoomStatus(number, status, housekeepingNote) {
 }
 
 export async function updateRoom(number, patch) {
+  await assertTableUnlocked('rooms');
   const db = await getDb();
   const existing = await getRoomByNumber(number);
   if (!existing) return null;
 
+  const nextAmenities = Array.isArray(patch.amenities)
+    ? patch.amenities
+    : existing.amenities || [...DEFAULT_ROOM_AMENITIES];
+
   runQuery(
     db,
     `UPDATE rooms
-     SET floor = ?, type = ?, price_per_night = ?, status = ?, housekeeping_note = ?
+     SET floor = ?, type = ?, price_per_night = ?, status = ?, housekeeping_note = ?, amenities_json = ?, updated_at = ?
      WHERE number = ?`,
     [
       patch.floor !== undefined ? String(patch.floor).trim() : existing.floor,
@@ -91,6 +134,8 @@ export async function updateRoom(number, patch) {
       patch.housekeepingNote !== undefined
         ? String(patch.housekeepingNote).trim()
         : existing.housekeepingNote,
+      JSON.stringify(nextAmenities),
+      new Date().toISOString(),
       number,
     ]
   );

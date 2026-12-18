@@ -275,6 +275,7 @@ export async function getDb() {
   `);
 
   const alterStatements = [
+    "ALTER TABLE rooms ADD COLUMN amenities_json TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN check_in_time TEXT DEFAULT '12:00 PM'",
     "ALTER TABLE bookings ADD COLUMN check_out_time TEXT DEFAULT '11:00 AM'",
     "ALTER TABLE bookings ADD COLUMN booking_kind TEXT NOT NULL DEFAULT 'room'",
