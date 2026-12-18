@@ -12,7 +12,7 @@ function mapComplaint(row) {
   if (!row) return null;
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     roomNumber: row.room_number,
     guestName: row.guest_name,
     category: row.category,
@@ -38,8 +38,8 @@ export async function listComplaints() {
 export async function createComplaint(data) {
   await assertTableUnlocked('complaints');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'complaints', 'CMP');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'complaints', 'CMP', 'code');
   const nowIso = new Date().toISOString();
   const nowStr =
     data.createdAt ||
@@ -51,12 +51,12 @@ export async function createComplaint(data) {
   runQuery(
     db,
     `INSERT INTO complaints (
-      id, uuid, room_number, guest_name, category, priority,
+      id, code, room_number, guest_name, category, priority,
       description, assigned_to, status, created_at, updated_at, resolution_note, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       data.roomNumber,
       data.guestName,
       data.category || 'Housekeeping',

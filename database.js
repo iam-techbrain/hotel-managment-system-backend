@@ -22,7 +22,7 @@ export function formatDateDDMMYYYY(dateInput = null) {
   return `${dd}${mm}${yyyy}`;
 }
 
-export function generateSequentialId(db, table, prefix, col = 'id', dateInput = null) {
+export function generateSequentialId(db, table, prefix, col = 'code', dateInput = null) {
   const datePart = formatDateDDMMYYYY(dateInput);
   const countSql =
     col === 'group_id'
@@ -303,7 +303,7 @@ export async function getDb() {
     "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'staff'",
     ...['rooms', 'bookings', 'users', 'staff_attendance', 'driver_trips', 'menu_items', 'restaurant_orders', 'complaints', 'feedbacks', 'channels', 'store_items', 'group_payments'].flatMap((tbl) => [
-      `ALTER TABLE ${tbl} ADD COLUMN uuid TEXT DEFAULT ''`,
+      `ALTER TABLE ${tbl} ADD COLUMN code TEXT DEFAULT ''`,
       `ALTER TABLE ${tbl} ADD COLUMN created_at TEXT DEFAULT ''`,
       `ALTER TABLE ${tbl} ADD COLUMN updated_at TEXT DEFAULT ''`,
       `ALTER TABLE ${tbl} ADD COLUMN deleted_at TEXT DEFAULT ''`,
@@ -318,14 +318,11 @@ export async function getDb() {
     }
   }
 
-  // Backfill missing uuid / created_at on existing rows
+  // Backfill missing created_at / updated_at on existing rows
   const nowIso = new Date().toISOString();
   for (const tbl of ['rooms', 'bookings', 'users', 'staff_attendance', 'driver_trips', 'menu_items', 'restaurant_orders', 'complaints', 'feedbacks', 'channels', 'store_items', 'group_payments']) {
     try {
-      const missingUuid = queryAll(dbInstance, `SELECT rowid AS _rid FROM ${tbl} WHERE uuid IS NULL OR uuid = ''`);
-      for (const r of missingUuid) {
-        dbInstance.run(`UPDATE ${tbl} SET uuid = ?, created_at = CASE WHEN created_at IS NULL OR created_at = '' THEN ? ELSE created_at END, updated_at = CASE WHEN updated_at IS NULL OR updated_at = '' THEN ? ELSE updated_at END WHERE rowid = ?`, [crypto.randomUUID(), nowIso, nowIso, r._rid]);
-      }
+      dbInstance.run(`UPDATE ${tbl} SET created_at = CASE WHEN created_at IS NULL OR created_at = '' THEN ? ELSE created_at END, updated_at = CASE WHEN updated_at IS NULL OR updated_at = '' THEN ? ELSE updated_at END`, [nowIso, nowIso]);
     } catch {
       // Ignore backfill errors
     }

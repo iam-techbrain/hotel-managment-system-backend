@@ -35,7 +35,7 @@ function mapOrder(row) {
   }
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     bookingId: row.booking_id || '',
     orderFor: row.order_for,
     roomNumber: row.room_number,
@@ -66,16 +66,16 @@ export async function listMenuItems() {
 export async function createMenuItem(data) {
   await assertTableUnlocked('menu_items');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'menu_items', 'MENU');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'menu_items', 'MENU', 'code');
   const nowIso = new Date().toISOString();
   runQuery(
     db,
-    `INSERT INTO menu_items (id, uuid, name, category, price, diet_type, available, prep_time, created_at, updated_at, is_deleted)
+    `INSERT INTO menu_items (id, code, name, category, price, diet_type, available, prep_time, created_at, updated_at, is_deleted)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       data.name,
       data.category || 'Main Course',
       Number(data.price) || 0,
@@ -114,8 +114,8 @@ export async function listRestaurantOrders() {
 export async function createRestaurantOrder(data) {
   await assertTableUnlocked('restaurant_orders');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'restaurant_orders', 'ORD');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'restaurant_orders', 'ORD', 'code');
   const nowIso = new Date().toISOString();
   const items = Array.isArray(data.items) ? data.items : [];
   const totalAmount =
@@ -131,13 +131,13 @@ export async function createRestaurantOrder(data) {
   runQuery(
     db,
     `INSERT INTO restaurant_orders (
-      id, uuid, booking_id, order_for, room_number, guest_name, items,
+      id, code, booking_id, order_for, room_number, guest_name, items,
       total_amount, payment_status, status, order_date, order_time, notes,
       payment_mode, transaction_id, created_at, updated_at, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       bookingId,
       data.orderFor,
       data.roomNumber || '',

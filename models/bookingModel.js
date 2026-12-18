@@ -23,7 +23,7 @@ function mapBooking(row) {
     row.booking_kind || (row.room_number === '101' || row.room_type === 'Hall' ? 'hall' : 'room');
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     guestName: row.guest_name,
     phone: row.phone,
     email: row.email,
@@ -163,14 +163,14 @@ export async function createBooking(payload) {
     payload.roomNumber === '101' ||
     payload.roomType === 'Hall';
   const prefix = isHall ? 'HALL' : 'WLK';
-  const id = payload.id || generateSequentialId(db, 'bookings', prefix);
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = payload.code || generateSequentialId(db, 'bookings', prefix, 'code');
   const nowIso = new Date().toISOString();
 
   runQuery(
     db,
     `INSERT INTO bookings (
-      id, uuid, guest_name, phone, email, channel, source_label,
+      id, code, guest_name, phone, email, channel, source_label,
       room_number, room_type, booking_kind, event_name, event_type, time_slot,
       check_in, check_out, check_in_time, check_out_time, nights,
       guests_count, guest_details, base_amount, concession, amount,
@@ -179,7 +179,7 @@ export async function createBooking(payload) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
     [
       id,
-      uuid,
+      code,
       payload.guestName,
       payload.phone,
       payload.email || '',
@@ -335,6 +335,7 @@ function mapGroupPayment(row) {
   if (!row) return null;
   return {
     id: row.id,
+    code: row.code || row.id,
     groupId: row.group_id,
     groupName: row.group_name || '',
     amount: Number(row.amount || 0),
@@ -361,20 +362,20 @@ export async function listGroupPayments(groupId = '') {
 export async function addGroupPayment(payload) {
   await assertTableUnlocked('group_payments');
   const db = await getDb();
-  const id = payload.id || generateSequentialId(db, 'group_payments', 'GPAY');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = payload.code || generateSequentialId(db, 'group_payments', 'GPAY', 'code');
   const createdAt = new Date().toISOString();
   const paymentDate = payload.paymentDate || createdAt.slice(0, 10);
 
   runQuery(
     db,
     `INSERT INTO group_payments (
-      id, uuid, group_id, group_name, amount, payment_mode,
+      id, code, group_id, group_name, amount, payment_mode,
       transaction_id, payment_date, note, created_at, updated_at, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       payload.groupId,
       payload.groupName || '',
       Math.max(0, Number(payload.amount) || 0),

@@ -16,7 +16,7 @@ function mapTrip(row) {
   if (!row) return null;
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     bookingId: row.booking_id || '',
     driverId: row.driver_id,
     driverName: row.driver_name,
@@ -52,8 +52,8 @@ export async function listDriverTrips() {
 export async function createDriverTrip(data) {
   await assertTableUnlocked('driver_trips');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'driver_trips', 'TRP');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'driver_trips', 'TRP', 'code');
   const nowIso = new Date().toISOString();
   const bookingId =
     (data.bookingId || '').trim() ||
@@ -63,14 +63,14 @@ export async function createDriverTrip(data) {
   runQuery(
     db,
     `INSERT INTO driver_trips (
-      id, uuid, booking_id, driver_id, driver_name, vehicle_info, room_number,
+      id, code, booking_id, driver_id, driver_name, vehicle_info, room_number,
       guest_name, guest_phone, trip_type, pickup_location, drop_location,
       dispatch_time, trip_date, status, notes, is_free, amount,
       payment_mode, transaction_id, created_at, updated_at, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       bookingId,
       data.driverId,
       data.driverName,

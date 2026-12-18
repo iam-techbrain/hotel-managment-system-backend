@@ -12,7 +12,7 @@ function mapStoreItem(row) {
   if (!row) return null;
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     name: row.name,
     category: row.category,
     quantity: Number(row.quantity) || 0,
@@ -89,20 +89,20 @@ export async function listStoreItems() {
 export async function createStoreItem(data) {
   await assertTableUnlocked('store_items');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'store_items', 'STR');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'store_items', 'STR', 'code');
   const nowIso = new Date().toISOString();
   const updatedAt = data.updatedAt || nowIso;
 
   runQuery(
     db,
     `INSERT INTO store_items (
-      id, uuid, name, category, quantity, unit, min_stock,
+      id, code, name, category, quantity, unit, min_stock,
       unit_price, location, supplier, notes, created_at, updated_at, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       String(data.name || '').trim(),
       data.category || 'General Store',
       Math.max(0, Number(data.quantity) || 0),

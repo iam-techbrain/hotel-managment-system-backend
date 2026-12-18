@@ -12,7 +12,7 @@ function mapFeedback(row) {
   if (!row) return null;
   return {
     id: row.id,
-    uuid: row.uuid || '',
+    code: row.code || row.id,
     guestName: row.guest_name,
     roomNumber: row.room_number,
     rating: row.rating,
@@ -40,21 +40,21 @@ export async function listFeedbacks() {
 export async function createFeedback(data) {
   await assertTableUnlocked('feedbacks');
   const db = await getDb();
-  const id = data.id || generateSequentialId(db, 'feedbacks', 'FDB');
-  const uuid = generateUuid();
+  const id = generateUuid();
+  const code = data.code || generateSequentialId(db, 'feedbacks', 'FDB', 'code');
   const nowIso = new Date().toISOString();
   const rating = Math.min(5, Math.max(1, Number(data.rating) || 5));
 
   runQuery(
     db,
     `INSERT INTO feedbacks (
-      id, uuid, guest_name, room_number, rating, cleanliness_rating,
+      id, code, guest_name, room_number, rating, cleanliness_rating,
       staff_rating, dining_rating, highlight_tag, comment,
       submitted_date, status, created_at, updated_at, is_deleted
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       id,
-      uuid,
+      code,
       data.guestName,
       data.roomNumber,
       rating,
