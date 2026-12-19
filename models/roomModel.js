@@ -38,6 +38,7 @@ function mapRoom(row) {
     status: row.status,
     housekeepingNote: row.housekeeping_note,
     amenities: parseAmenities(row.amenities_json),
+    imageUrl: row.image_url || '',
   };
 }
 
@@ -67,11 +68,12 @@ export async function createRoom(data) {
   const amenities = Array.isArray(data.amenities)
     ? data.amenities
     : [...DEFAULT_ROOM_AMENITIES];
+  const imageUrl = String(data.imageUrl || '').trim();
 
   runQuery(
     db,
-    `INSERT INTO rooms (id, code, number, floor, type, price_per_night, status, housekeeping_note, amenities_json, created_at, updated_at, is_deleted)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    `INSERT INTO rooms (id, code, number, floor, type, price_per_night, status, housekeeping_note, amenities_json, image_url, created_at, updated_at, is_deleted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
     [
       generateUuid(),
       `RM-${number}`,
@@ -82,6 +84,7 @@ export async function createRoom(data) {
       data.status || 'Available',
       String(data.housekeepingNote || '').trim(),
       JSON.stringify(amenities),
+      imageUrl,
       nowIso,
       nowIso,
     ]
@@ -118,11 +121,15 @@ export async function updateRoom(number, patch) {
   const nextAmenities = Array.isArray(patch.amenities)
     ? patch.amenities
     : existing.amenities || [...DEFAULT_ROOM_AMENITIES];
+  const nextImageUrl =
+    patch.imageUrl !== undefined
+      ? String(patch.imageUrl || '').trim()
+      : existing.imageUrl || '';
 
   runQuery(
     db,
     `UPDATE rooms
-     SET floor = ?, type = ?, price_per_night = ?, status = ?, housekeeping_note = ?, amenities_json = ?, updated_at = ?
+     SET floor = ?, type = ?, price_per_night = ?, status = ?, housekeeping_note = ?, amenities_json = ?, image_url = ?, updated_at = ?
      WHERE number = ?`,
     [
       patch.floor !== undefined ? String(patch.floor).trim() : existing.floor,
@@ -135,6 +142,7 @@ export async function updateRoom(number, patch) {
         ? String(patch.housekeepingNote).trim()
         : existing.housekeepingNote,
       JSON.stringify(nextAmenities),
+      nextImageUrl,
       new Date().toISOString(),
       number,
     ]

@@ -22,6 +22,13 @@ router.post('/login', async (req, res) => {
     }
 
     const dbUser = result.user;
+    const roleLower = String(dbUser.role || '').trim().toLowerCase();
+    if (roleLower === 'housekeeping' || roleLower === 'maintenance') {
+      return res.status(403).json({
+        authenticated: false,
+        error: 'Login is disabled for Housekeeping and Maintenance staff.',
+      });
+    }
     const user = {
       name: dbUser.name,
       role: dbUser.role,

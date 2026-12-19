@@ -41,6 +41,7 @@ router.post('/', async (req, res) => {
       status: req.body.status,
       housekeepingNote: req.body.housekeepingNote,
       amenities: req.body.amenities,
+      imageUrl: req.body.imageUrl,
     });
     await delCache(CACHE_KEY, PUBLIC_CACHE_KEY);
     res.status(201).json(created);
