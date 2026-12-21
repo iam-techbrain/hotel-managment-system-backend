@@ -14,6 +14,7 @@ import {
 import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
 import { withTransaction, getDb, generateSequentialId } from '../database.js';
 import { delCache } from '../lib/redis.js';
+import { sendPushToAll } from '../lib/push.js';
 
 const router = Router();
 
@@ -73,6 +74,12 @@ router.post('/', async (req, res) => {
     });
 
     await delCache('cache:rooms', 'cache:public_availability');
+    sendPushToAll({
+      title: 'New Booking Confirmed',
+      body: `${booking.guestName} • ${booking.bookingKind === 'hall' ? 'Celebration Hall' : `Room ${booking.roomNumber}`}`,
+      url: '/bookings',
+      tag: `booking-${booking.id}`,
+    }).catch(() => {});
     res.status(201).json(booking);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -201,6 +208,12 @@ router.post('/bulk', async (req, res) => {
     });
 
     await delCache('cache:rooms', 'cache:public_availability');
+    sendPushToAll({
+      title: 'New Group / Bulk Booking',
+      body: `${result.groupName} • ${result.bookings.length} rooms (${result.groupId})`,
+      url: '/bookings',
+      tag: `group-${result.groupId}`,
+    }).catch(() => {});
     res.status(201).json(result);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

@@ -5,6 +5,7 @@ import {
   updateComplaintStatus,
   updateComplaint,
 } from '../models/complaintModel.js';
+import { sendPushToAll } from '../lib/push.js';
 
 const router = Router();
 
@@ -26,6 +27,12 @@ router.post('/', async (req, res) => {
       });
     }
     const created = await createComplaint(req.body);
+    sendPushToAll({
+      title: 'New Guest Complaint',
+      body: `Room ${created.roomNumber} • ${created.category} (${created.priority})`,
+      url: '/complaints',
+      tag: `complaint-${created.id}`,
+    }).catch(() => {});
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });

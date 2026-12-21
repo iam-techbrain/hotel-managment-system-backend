@@ -6,6 +6,7 @@ import {
   updateDriverTrip,
   deleteDriverTrip,
 } from '../models/driverModel.js';
+import { sendPushToAll } from '../lib/push.js';
 
 const router = Router();
 
@@ -27,6 +28,12 @@ router.post('/trips', async (req, res) => {
       });
     }
     const created = await createDriverTrip(req.body);
+    sendPushToAll({
+      title: 'Driver Dispatched',
+      body: `${created.driverName} • Room ${created.roomNumber} (${created.guestName})`,
+      url: '/drivers',
+      tag: `trip-${created.id}`,
+    }).catch(() => {});
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });

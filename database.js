@@ -272,6 +272,19 @@ export async function getDb() {
       note TEXT DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id TEXT PRIMARY KEY,
+      code TEXT DEFAULT '',
+      user_id TEXT DEFAULT '',
+      role TEXT DEFAULT '',
+      endpoint TEXT UNIQUE NOT NULL,
+      subscription_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT DEFAULT '',
+      is_deleted INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   const alterStatements = [

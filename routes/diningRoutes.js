@@ -12,6 +12,7 @@ import {
   deleteRestaurantOrder,
 } from '../models/diningModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
+import { sendPushToAll } from '../lib/push.js';
 
 const router = Router();
 const MENU_CACHE_KEY = 'cache:menu';
@@ -99,6 +100,12 @@ router.post('/orders', async (req, res) => {
       });
     }
     const created = await createRestaurantOrder(req.body);
+    sendPushToAll({
+      title: 'New Restaurant Order',
+      body: `${created.code || created.id} • ${created.orderFor} (${created.guestName})`,
+      url: '/dining',
+      tag: `order-${created.id}`,
+    }).catch(() => {});
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });

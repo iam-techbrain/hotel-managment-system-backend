@@ -29,6 +29,7 @@ const ALLOWED_TABLES = [
   'channels',
   'store_items',
   'group_payments',
+  'push_subscriptions',
   'app_settings',
 ];
 

@@ -25,6 +25,7 @@ import feedbackRoutes from './routes/feedbackRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import storeRoutes from './routes/storeRoutes.js';
+import pushRoutes from './routes/pushRoutes.js';
 import developerRoutes from './routes/developerRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +86,7 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/channels', channelRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/store-items', storeRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/developer', developerRoutes);
 
 // Serve compiled React frontend in single-container production mode
