@@ -31,7 +31,6 @@ router.post('/', async (req, res) => {
     const payload = req.body;
     const isHall =
       payload.bookingKind === 'hall' ||
-      payload.roomNumber === '101' ||
       payload.roomType === 'Hall';
     const roomNum = isHall ? payload.roomNumber || '101' : payload.roomNumber;
 

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { getRedisClient } from '../lib/redis.js';
 
@@ -70,10 +70,11 @@ export function createCorsMiddleware() {
 
 function getClientIp(req) {
   const cfIp = req.headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp.trim()) {
-    return cfIp.trim();
-  }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  const rawIp =
+    typeof cfIp === 'string' && cfIp.trim()
+      ? cfIp.trim()
+      : req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  return ipKeyGenerator(rawIp);
 }
 
 function buildRateLimitStore(prefix) {

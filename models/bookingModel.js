@@ -20,7 +20,7 @@ function parseGuestDetails(raw) {
 function mapBooking(row) {
   if (!row) return null;
   const bookingKind =
-    row.booking_kind || (row.room_number === '101' || row.room_type === 'Hall' ? 'hall' : 'room');
+    row.booking_kind || (row.room_type === 'Hall' ? 'hall' : 'room');
   return {
     id: row.id,
     code: row.code || row.id,
@@ -160,7 +160,6 @@ export async function createBooking(payload) {
   const db = await getDb();
   const isHall =
     payload.bookingKind === 'hall' ||
-    payload.roomNumber === '101' ||
     payload.roomType === 'Hall';
   const prefix = isHall ? 'HALL' : 'WLK';
   const id = generateUuid();
