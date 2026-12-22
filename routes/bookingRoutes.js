@@ -15,6 +15,8 @@ import { getRoomByNumber, updateRoomStatus } from '../models/roomModel.js';
 import { withTransaction, getDb, generateSequentialId } from '../database.js';
 import { delCache } from '../lib/redis.js';
 import { sendPushToAll } from '../lib/push.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
+import { notifyGuest } from '../lib/notifications.js';
 
 const router = Router();
 
@@ -80,6 +82,14 @@ router.post('/', async (req, res) => {
       url: '/bookings',
       tag: `booking-${booking.id}`,
     }).catch(() => {});
+    notifyGuest({
+      email: booking.email,
+      phone: booking.phone,
+      subject: `Booking Confirmed — Hotel Delta Dream (${booking.code || booking.id})`,
+      message: `Dear ${booking.guestName}, your booking for ${booking.bookingKind === 'hall' ? 'Celebration Hall' : `Room ${booking.roomNumber}`} (${booking.checkIn} to ${booking.checkOut}) is confirmed.`,
+    }).catch(() => {});
+    emitRealtimeEvent('bookings', 'created', booking);
+    emitRealtimeEvent('rooms', 'status-updated', { roomNumber: booking.roomNumber });
     res.status(201).json(booking);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -104,6 +114,7 @@ router.post('/group-payments', async (req, res) => {
         .json({ error: 'groupId and positive amount are required' });
     }
     const created = await addGroupPayment(req.body);
+    emitRealtimeEvent('bookings', 'group-payment', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -214,6 +225,8 @@ router.post('/bulk', async (req, res) => {
       url: '/bookings',
       tag: `group-${result.groupId}`,
     }).catch(() => {});
+    emitRealtimeEvent('bookings', 'bulk-created', result);
+    emitRealtimeEvent('rooms', 'bulk-updated', { groupId: result.groupId });
     res.status(201).json(result);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -259,6 +272,8 @@ router.patch('/group/:groupId/status', async (req, res) => {
     });
 
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'group-status-updated', { groupId, count: updatedRows.length });
+    emitRealtimeEvent('rooms', 'bulk-updated', { groupId });
     res.json(updatedRows);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -283,6 +298,8 @@ router.patch('/:id/check-in', async (req, res) => {
       return next;
     });
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'checked-in', updated);
+    emitRealtimeEvent('rooms', 'status-updated', { roomNumber: existing.roomNumber });
     res.json(updated);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -305,6 +322,8 @@ router.patch('/:id/check-out', async (req, res) => {
       'Checkout complete — housekeeping queued'
     );
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'checked-out', updated);
+    emitRealtimeEvent('rooms', 'status-updated', { roomNumber: existing.roomNumber });
     res.json(updated);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -329,6 +348,8 @@ router.patch('/:id/cancel', async (req, res) => {
       );
     }
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'cancelled', updated);
+    emitRealtimeEvent('rooms', 'status-updated', { roomNumber: existing.roomNumber });
     res.json(updated);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -348,6 +369,7 @@ router.patch('/:id/pay', async (req, res) => {
       transactionId:
         transactionId !== undefined ? transactionId : existing.transactionId || '',
     });
+    emitRealtimeEvent('bookings', 'paid', updated);
     res.json(updated);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -361,6 +383,7 @@ router.patch('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Booking not found' });
     }
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -387,6 +410,8 @@ router.delete('/:id', async (req, res) => {
       );
     }
     await delCache('cache:rooms', 'cache:public_availability');
+    emitRealtimeEvent('bookings', 'deleted', { id: req.params.id });
+    emitRealtimeEvent('rooms', 'status-updated', { roomNumber: deleted.roomNumber });
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

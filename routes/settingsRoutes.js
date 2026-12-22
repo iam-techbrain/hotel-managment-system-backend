@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getPmsSettings, savePmsSettings } from '../models/settingsModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 const CACHE_KEY = 'cache:settings';
@@ -25,6 +26,7 @@ router.put('/', async (req, res) => {
   try {
     const saved = await savePmsSettings(req.body || {});
     await delCache(CACHE_KEY);
+    emitRealtimeEvent('settings', 'updated', saved);
     res.json(saved);
   } catch (err) {
     res.status(500).json({ error: err.message });

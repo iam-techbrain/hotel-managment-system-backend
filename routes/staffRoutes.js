@@ -7,6 +7,7 @@ import {
   updateStaff,
   deleteStaff,
 } from '../models/staffModel.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 
@@ -36,6 +37,7 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'name, phone, and role are required' });
     }
     const created = await createStaffMember(req.body);
+    emitRealtimeEvent('staff', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -57,6 +59,7 @@ router.patch('/:id/attendance', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Staff member not found' });
     }
+    emitRealtimeEvent('staff', 'attendance-updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -69,6 +72,7 @@ router.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Staff member not found' });
     }
+    emitRealtimeEvent('staff', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -81,6 +85,7 @@ router.delete('/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'User not found' });
     }
+    emitRealtimeEvent('staff', 'deleted', { id: req.params.id });
     res.json(deleted);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

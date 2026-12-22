@@ -8,6 +8,7 @@ import {
   deleteRoom,
 } from '../models/roomModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 const CACHE_KEY = 'cache:rooms';
@@ -44,6 +45,7 @@ router.post('/', async (req, res) => {
       imageUrl: req.body.imageUrl,
     });
     await delCache(CACHE_KEY, PUBLIC_CACHE_KEY);
+    emitRealtimeEvent('rooms', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -77,6 +79,7 @@ router.patch('/:number/status', async (req, res) => {
       return res.status(404).json({ error: 'Room not found' });
     }
     await delCache(CACHE_KEY, PUBLIC_CACHE_KEY);
+    emitRealtimeEvent('rooms', 'status-updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -90,6 +93,7 @@ router.patch('/:number', async (req, res) => {
       return res.status(404).json({ error: 'Room not found' });
     }
     await delCache(CACHE_KEY, PUBLIC_CACHE_KEY);
+    emitRealtimeEvent('rooms', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -103,6 +107,7 @@ router.delete('/:number', async (req, res) => {
       return res.status(404).json({ error: 'Room not found' });
     }
     await delCache(CACHE_KEY, PUBLIC_CACHE_KEY);
+    emitRealtimeEvent('rooms', 'deleted', { number: req.params.number });
     res.json(result);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

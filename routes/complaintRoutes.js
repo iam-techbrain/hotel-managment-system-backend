@@ -6,6 +6,7 @@ import {
   updateComplaint,
 } from '../models/complaintModel.js';
 import { sendPushToAll } from '../lib/push.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.post('/', async (req, res) => {
       url: '/complaints',
       tag: `complaint-${created.id}`,
     }).catch(() => {});
+    emitRealtimeEvent('complaints', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -51,6 +53,7 @@ router.patch('/:id/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Complaint not found' });
     }
+    emitRealtimeEvent('complaints', 'status-updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -63,6 +66,7 @@ router.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Complaint not found' });
     }
+    emitRealtimeEvent('complaints', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

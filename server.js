@@ -1,11 +1,13 @@
 import 'dotenv/config';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { getDb, closeDatabase } from './database.js';
 import { getRedisClient, isRedisReady, closeRedis } from './lib/redis.js';
+import { initSocket, closeSocket } from './lib/socket.js';
 import {
   createHelmetMiddleware,
   createCorsMiddleware,
@@ -32,7 +34,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
 const FRONTEND_DIST = path.resolve(__dirname, '../frontend/dist');
 const SWAGGER_PATH = path.join(__dirname, 'swagger.json');
-const swaggerSpec = JSON.parse(fs.readFileSync(SWAGGER_PATH, 'utf-8'));
+function getSwaggerSpec() {
+  return JSON.parse(fs.readFileSync(SWAGGER_PATH, 'utf-8'));
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -61,14 +65,15 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/docs.json', (_req, res) => {
-  res.json(swaggerSpec);
+  res.json(getSwaggerSpec());
 });
 
 app.use(
   '/api/docs',
   swaggerUi.serve,
-  swaggerUi.setup(swaggerSpec, {
+  swaggerUi.setup(null, {
     explorer: true,
+    swaggerUrl: '/api/docs.json',
     customSiteTitle: 'Hotel Delta Dream API — Swagger Docs',
   })
 );
@@ -259,9 +264,10 @@ async function gracefulShutdown(signal) {
         httpServer.close(() => resolve());
       });
     }
+    closeSocket();
     closeDatabase();
     await closeRedis();
-    console.log('HTTP server, SQLite DB, and Redis closed cleanly.');
+    console.log('HTTP server, Socket.IO, SQLite DB, and Redis closed cleanly.');
     process.exit(0);
   } catch (err) {
     console.error('Error during graceful shutdown:', err);
@@ -274,7 +280,9 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 async function startServer() {
   await getDb();
-  httpServer = app.listen(PORT, '0.0.0.0', () => {
+  httpServer = http.createServer(app);
+  initSocket(httpServer);
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Hotel Delta Dream server running on http://localhost:${PORT}`);
     console.log(`Swagger API Docs available at http://localhost:${PORT}/api/docs`);
   });

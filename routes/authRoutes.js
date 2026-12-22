@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { signAuthToken } from '../middleware/security.js';
 import { authenticateUser } from '../models/staffModel.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 
@@ -45,6 +46,8 @@ router.post('/login', async (req, res) => {
       role: dbUser.role,
       accountType: dbUser.accountType,
     });
+
+    emitRealtimeEvent('auth', 'login', { staffId: user.staffId, name: user.name, role: user.role });
 
     res.json({
       authenticated: true,

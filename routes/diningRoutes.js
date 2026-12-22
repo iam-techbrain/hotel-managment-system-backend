@@ -13,6 +13,7 @@ import {
 } from '../models/diningModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
 import { sendPushToAll } from '../lib/push.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 const MENU_CACHE_KEY = 'cache:menu';
@@ -37,6 +38,7 @@ router.post('/menu', async (req, res) => {
     }
     const created = await createMenuItem(req.body);
     await delCache(MENU_CACHE_KEY);
+    emitRealtimeEvent('menu', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -50,6 +52,7 @@ router.patch('/menu/:id/toggle', async (req, res) => {
       return res.status(404).json({ error: 'Menu item not found' });
     }
     await delCache(MENU_CACHE_KEY);
+    emitRealtimeEvent('menu', 'toggled', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -63,6 +66,7 @@ router.patch('/menu/:id', async (req, res) => {
       return res.status(404).json({ error: 'Menu item not found' });
     }
     await delCache(MENU_CACHE_KEY);
+    emitRealtimeEvent('menu', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -76,6 +80,7 @@ router.delete('/menu/:id', async (req, res) => {
       return res.status(404).json({ error: 'Menu item not found' });
     }
     await delCache(MENU_CACHE_KEY);
+    emitRealtimeEvent('menu', 'deleted', { id: req.params.id });
     res.json(deleted);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -106,6 +111,7 @@ router.post('/orders', async (req, res) => {
       url: '/dining',
       tag: `order-${created.id}`,
     }).catch(() => {});
+    emitRealtimeEvent('dining', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -125,6 +131,7 @@ router.patch('/orders/:id/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Order not found' });
     }
+    emitRealtimeEvent('dining', 'status-updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -137,6 +144,7 @@ router.patch('/orders/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Order not found' });
     }
+    emitRealtimeEvent('dining', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -149,6 +157,7 @@ router.delete('/orders/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Order not found' });
     }
+    emitRealtimeEvent('dining', 'deleted', { id: req.params.id });
     res.json(deleted);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -7,6 +7,7 @@ import {
   deleteChannel,
 } from '../models/channelModel.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 const CACHE_KEY = 'cache:channels';
@@ -27,6 +28,7 @@ router.post('/', async (req, res) => {
   try {
     const created = await createChannel(req.body || {});
     await delCache(CACHE_KEY);
+    emitRealtimeEvent('channels', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -40,6 +42,7 @@ router.patch('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Channel not found' });
     }
     await delCache(CACHE_KEY);
+    emitRealtimeEvent('channels', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -53,6 +56,7 @@ router.patch('/:id/toggle', async (req, res) => {
       return res.status(404).json({ error: 'Channel not found' });
     }
     await delCache(CACHE_KEY);
+    emitRealtimeEvent('channels', 'toggled', updated);
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -66,6 +70,7 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Channel not found' });
     }
     await delCache(CACHE_KEY);
+    emitRealtimeEvent('channels', 'deleted', { id: req.params.id });
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     res.status(400).json({ error: err.message });

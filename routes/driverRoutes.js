@@ -7,6 +7,7 @@ import {
   deleteDriverTrip,
 } from '../models/driverModel.js';
 import { sendPushToAll } from '../lib/push.js';
+import { emitRealtimeEvent } from '../lib/socket.js';
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.post('/trips', async (req, res) => {
       url: '/drivers',
       tag: `trip-${created.id}`,
     }).catch(() => {});
+    emitRealtimeEvent('drivers', 'created', created);
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -50,6 +52,7 @@ router.patch('/trips/:id/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Trip not found' });
     }
+    emitRealtimeEvent('drivers', 'status-updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -62,6 +65,7 @@ router.patch('/trips/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Trip not found' });
     }
+    emitRealtimeEvent('drivers', 'updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -74,6 +78,7 @@ router.delete('/trips/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Trip not found' });
     }
+    emitRealtimeEvent('drivers', 'deleted', { id: req.params.id });
     res.json(deleted);
   } catch (err) {
     res.status(500).json({ error: err.message });
