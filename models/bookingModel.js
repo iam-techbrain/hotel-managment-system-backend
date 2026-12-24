@@ -56,6 +56,8 @@ function mapBooking(row) {
     paymentMode: row.payment_mode || 'Cash',
     transactionId: row.transaction_id || '',
     advanceAmount: Number(row.advance_amount || 0),
+    companyName: row.company_name || '',
+    companyGstin: row.company_gstin || '',
     createdAt: row.created_at || '',
     updatedAt: row.updated_at || '',
     notes: row.notes,
@@ -174,8 +176,8 @@ export async function createBooking(payload) {
       check_in, check_out, check_in_time, check_out_time, nights,
       guests_count, guest_details, base_amount, concession, amount,
       payment_status, status, group_id, group_name, payment_mode, transaction_id,
-      advance_amount, created_at, updated_at, is_deleted, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      advance_amount, company_name, company_gstin, created_at, updated_at, is_deleted, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
     [
       id,
       code,
@@ -207,6 +209,8 @@ export async function createBooking(payload) {
       payload.paymentMode || 'Cash',
       payload.transactionId || '',
       Number(payload.advanceAmount) || 0,
+      payload.companyName ? String(payload.companyName).trim() : '',
+      payload.companyGstin ? String(payload.companyGstin).trim().toUpperCase() : '',
       nowIso,
       nowIso,
       payload.notes || '',
@@ -248,7 +252,8 @@ export async function updateBooking(id, patch) {
          nights = ?, guests_count = ?, base_amount = ?, concession = ?,
          amount = ?, payment_status = ?, status = ?,
          event_name = ?, event_type = ?, time_slot = ?,
-         payment_mode = ?, transaction_id = ?, notes = ?
+         payment_mode = ?, transaction_id = ?,
+         company_name = ?, company_gstin = ?, notes = ?
      WHERE id = ?`,
     [
       patch.guestName !== undefined ? patch.guestName : existing.guestName,
@@ -283,6 +288,12 @@ export async function updateBooking(id, patch) {
       patch.transactionId !== undefined
         ? patch.transactionId
         : existing.transactionId || '',
+      patch.companyName !== undefined
+        ? String(patch.companyName || '').trim()
+        : existing.companyName || '',
+      patch.companyGstin !== undefined
+        ? String(patch.companyGstin || '').trim().toUpperCase()
+        : existing.companyGstin || '',
       patch.notes !== undefined ? patch.notes : existing.notes,
       id,
     ]

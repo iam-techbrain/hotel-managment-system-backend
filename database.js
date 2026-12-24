@@ -127,6 +127,8 @@ export async function getDb() {
       amount INTEGER NOT NULL,
       payment_status TEXT NOT NULL,
       status TEXT NOT NULL,
+      company_name TEXT DEFAULT '',
+      company_gstin TEXT DEFAULT '',
       notes TEXT DEFAULT ''
     );
 
@@ -305,6 +307,8 @@ export async function getDb() {
     "ALTER TABLE bookings ADD COLUMN payment_mode TEXT DEFAULT 'Cash'",
     "ALTER TABLE bookings ADD COLUMN transaction_id TEXT DEFAULT ''",
     "ALTER TABLE bookings ADD COLUMN advance_amount REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE bookings ADD COLUMN company_name TEXT DEFAULT ''",
+    "ALTER TABLE bookings ADD COLUMN company_gstin TEXT DEFAULT ''",
     "ALTER TABLE driver_trips ADD COLUMN booking_id TEXT DEFAULT ''",
     "ALTER TABLE driver_trips ADD COLUMN is_free INTEGER NOT NULL DEFAULT 1",
     "ALTER TABLE driver_trips ADD COLUMN amount INTEGER NOT NULL DEFAULT 0",

@@ -206,6 +206,8 @@ router.post('/bulk', async (req, res) => {
           paymentMode: payload.paymentMode || 'Cash',
           transactionId: payload.transactionId || '',
           advanceAmount: i === 0 ? advanceAmount : 0,
+          companyName: payload.companyName || '',
+          companyGstin: payload.companyGstin || '',
           notes: payload.notes || '',
         });
 
