@@ -398,6 +398,7 @@ export async function checkRoomOverlap(roomNumber, checkIn, checkOut) {
     db,
     `SELECT id, guest_name, check_in, check_out FROM bookings
      WHERE room_number = ?
+       AND COALESCE(is_deleted, 0) = 0
        AND status IN ('Confirmed', 'Checked-In')
        AND check_in < ?
        AND check_out > ?`,

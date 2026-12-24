@@ -43,6 +43,17 @@ router.post('/', async (req, res) => {
       });
     }
 
+    const reqCheckIn = payload.checkIn || new Date().toISOString().slice(0, 10);
+    const reqCheckOut = payload.checkOut || reqCheckIn;
+    const overlaps = await checkRoomOverlap(roomNum, reqCheckIn, reqCheckOut);
+    if (overlaps.length > 0) {
+      return res.status(409).json({
+        error: `Room ${roomNum} is already booked from ${overlaps[0].check_in} to ${overlaps[0].check_out} (${overlaps[0].guest_name}).`,
+      });
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+
     const booking = await withTransaction(async () => {
       const created = await createBooking({
         ...payload,
@@ -54,22 +65,27 @@ router.post('/', async (req, res) => {
       });
 
       if (isHall) {
-        const todayIso = '2026-12-04';
-        const hallRoomStatus =
-          payload.checkIn === todayIso ? 'Occupied' : 'Reserved';
+        if (payload.checkIn <= todayIso) {
+          const hallRoomStatus =
+            payload.checkIn === todayIso ? 'Occupied' : 'Reserved';
+          await updateRoomStatus(
+            roomNum,
+            hallRoomStatus,
+            `${payload.eventName || payload.eventType || 'Hall Event'} (${payload.timeSlot || 'Scheduled'})`
+          );
+        }
+      } else if (created.status === 'Checked-In') {
         await updateRoomStatus(
           roomNum,
-          hallRoomStatus,
-          `${payload.eventName || payload.eventType || 'Hall Event'} (${payload.timeSlot || 'Scheduled'})`
+          'Occupied',
+          `Occupied by ${payload.guestName}`
         );
-      } else {
-        const targetRoomStatus =
-          created.status === 'Confirmed' ? 'Reserved' : 'Occupied';
-        const targetNote =
-          created.status === 'Confirmed'
-            ? `Reserved for ${payload.guestName}`
-            : `Occupied by ${payload.guestName}`;
-        await updateRoomStatus(roomNum, targetRoomStatus, targetNote);
+      } else if (created.status === 'Confirmed' && created.checkIn <= todayIso) {
+        await updateRoomStatus(
+          roomNum,
+          'Reserved',
+          `Reserved for ${payload.guestName}`
+        );
       }
 
       return created;
@@ -193,13 +209,16 @@ router.post('/bulk', async (req, res) => {
           notes: payload.notes || '',
         });
 
-        const targetRoomStatus =
-          created.status === 'Confirmed' ? 'Reserved' : 'Occupied';
-        await updateRoomStatus(
-          rm.roomNumber,
-          targetRoomStatus,
-          `${groupName} (${groupId})`
-        );
+        const todayIso = new Date().toISOString().slice(0, 10);
+        if (created.status === 'Checked-In' || created.checkIn <= todayIso) {
+          const targetRoomStatus =
+            created.status === 'Confirmed' ? 'Reserved' : 'Occupied';
+          await updateRoomStatus(
+            rm.roomNumber,
+            targetRoomStatus,
+            `${groupName} (${groupId})`
+          );
+        }
         createdBookings.push(created);
       }
 
